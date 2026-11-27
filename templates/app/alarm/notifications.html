@@ -1,0 +1,375 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}通知设置 - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_alarm_notify %}active{% endblock %}
+{% block page_title %}通知设置{% endblock %}
+
+{% block extra_head %}
+<style>
+.notify-page{max-width:1280px;margin:0 auto;display:flex;flex-direction:column;gap:14px;}
+.notify-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.notify-head h2{margin:0;font-size:18px;color:#1f2937;}
+.notify-head .sub{font-size:12px;color:#6b7280;margin-top:4px;}
+.notify-card{background:#fff;border:1px solid #eef2f5;border-radius:10px;overflow:hidden;}
+.notify-card-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px;border-bottom:1px solid #f1f5f9;flex-wrap:wrap;}
+.notify-card-head h3{margin:0;font-size:14px;color:#1f2937;}
+.notify-card-body{padding:14px 16px;}
+.notice{padding:10px 14px;border-radius:8px;background:#fff7ed;border:1px solid #fed7aa;color:#9a3412;font-size:12px;line-height:1.6;}
+.summary-grid{display:grid;grid-template-columns:repeat(5,minmax(120px,1fr));gap:10px;}
+.summary-item{background:#fff;border:1px solid #eef2f5;border-radius:9px;padding:12px 14px;}
+.summary-item .num{font-size:23px;font-weight:700;color:#1f2937;line-height:1.1;}
+.summary-item .lbl{font-size:11px;color:#6b7280;margin-top:5px;}
+.summary-item.pending .num{color:#d97706;}
+.summary-item.delivered .num{color:#059669;}
+.summary-item.failed .num{color:#dc2626;}
+.status-badge{display:inline-flex;align-items:center;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;background:#f3f4f6;color:#4b5563;}
+.status-badge.pending,.status-badge.retrying,.status-badge.sending{background:#fffbeb;color:#b45309;}
+.status-badge.delivered{background:#ecfdf5;color:#047857;}
+.status-badge.failed{background:#fef2f2;color:#b91c1c;}
+.status-badge.suppressed{background:#f5f3ff;color:#6d28d9;}
+.status-badge.disabled{background:#f3f4f6;color:#6b7280;}
+.empty{padding:32px 12px;text-align:center;color:#9ca3af;font-size:13px;}
+.notify-table{width:100%;border-collapse:collapse;}
+.notify-table th,.notify-table td{padding:9px 10px;border-bottom:1px solid #f5f7fa;text-align:left;font-size:12px;vertical-align:middle;}
+.notify-table th{color:#6b7280;font-weight:600;background:#fafbfc;white-space:nowrap;}
+.notify-table td{color:#374151;}
+.notify-table .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;}
+.notify-table .actions{display:flex;gap:3px;justify-content:flex-end;white-space:nowrap;}
+.mini-btn{border:1px solid #e5e7eb;background:#fff;color:#4b5563;border-radius:5px;padding:4px 8px;font-size:11px;cursor:pointer;}
+.mini-btn:hover{border-color:#169F85;color:#0e7a65;background:#f0f9f6;}
+.mini-btn.danger:hover{border-color:#fca5a5;color:#b91c1c;background:#fef2f2;}
+.mini-btn:disabled{opacity:.45;cursor:not-allowed;}
+.event-checks{display:grid;grid-template-columns:repeat(4,minmax(120px,1fr));gap:7px 10px;padding:10px;border:1px solid #eef2f5;border-radius:7px;background:#fafbfc;}
+.event-checks label{display:flex;align-items:center;gap:6px;font-size:12px;color:#4b5563;cursor:pointer;}
+.modal .form-group{margin-bottom:11px;}
+.modal .form-label{font-size:12px;margin-bottom:4px;display:block;color:#4b5563;}
+.modal .form-input,.modal .form-select{width:100%;padding:7px 9px;font-size:12px;border:1px solid #dfe3e8;border-radius:6px;background:#fff;}
+.modal .form-hint{font-size:11px;color:#9ca3af;line-height:1.5;margin-top:4px;}
+.modal .form-row{display:flex;gap:12px;}
+.modal .form-row .form-group{flex:1;}
+.switch-row{display:flex;align-items:center;gap:8px;font-size:12px;color:#4b5563;}
+.switch-row input{width:15px;height:15px;}
+@media (max-width:900px){.summary-grid{grid-template-columns:repeat(2,1fr)}.event-checks{grid-template-columns:repeat(2,1fr)}.notify-table{min-width:880px}.notify-scroll{overflow-x:auto}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="notify-page">
+  <div class="notify-head">
+    <div>
+      <h2>通知设置</h2>
+      <div class="sub">报警产生后按渠道独立投递、记录、重试；人工确认仅影响“复核后通知”的规则。</div>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="btn" onclick="loadAll()">↻ 刷新</button>
+      <button class="btn btn-primary" onclick="openChannelModal(0)">+ 新增通知渠道</button>
+    </div>
+  </div>
+
+  <div class="notice" id="envNotice" style="display:none">
+    当前还启用了环境变量 <span class="mono">CHAOXI_ALARM_WEBHOOK</span>。数据库渠道与环境变量会同时发送，建议只保留一种，避免重复通知。
+  </div>
+
+  <div class="summary-grid" id="summaryGrid"></div>
+
+  <div class="notify-card">
+    <div class="notify-card-head">
+      <h3>通知渠道</h3>
+      <span class="sub" style="font-size:11px;color:#9ca3af">企业微信、钉钉、飞书可直接粘贴群机器人 Webhook</span>
+    </div>
+    <div class="notify-scroll">
+      <table class="notify-table">
+        <thead><tr><th>名称</th><th>类型</th><th>适用范围</th><th>报警筛选</th><th>抑制窗口</th><th>最近测试</th><th>状态</th><th style="text-align:right">操作</th></tr></thead>
+        <tbody id="channelBody"><tr><td colspan="8" class="empty">加载中...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="notify-card">
+    <div class="notify-card-head">
+      <h3>最近投递记录</h3>
+      <select class="form-select" id="deliveryStatus" onchange="loadDeliveries()" style="width:130px;padding:5px 8px;border:1px solid #dfe3e8;border-radius:6px;font-size:12px">
+        <option value="">全部状态</option>
+        <option value="failed">失败</option>
+        <option value="retrying">待重试</option>
+        <option value="pending">待发送</option>
+        <option value="delivered">已送达</option>
+        <option value="suppressed">已抑制</option>
+      </select>
+    </div>
+    <div class="notify-scroll">
+      <table class="notify-table">
+        <thead><tr><th>告警</th><th>摄像头</th><th>事件</th><th>渠道</th><th>状态</th><th>尝试</th><th>错误</th><th>时间</th><th style="text-align:right">操作</th></tr></thead>
+        <tbody id="deliveryBody"><tr><td colspan="9" class="empty">加载中...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="channelModal" onclick="if(event.target===this)closeModal('channelModal')">
+  <div class="modal" style="max-width:620px">
+    <div class="modal-header">
+      <span class="modal-title" id="channelModalTitle">新增通知渠道</span>
+      <button class="modal-close" onclick="closeModal('channelModal')">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="channelId">
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">渠道名称 <span style="color:#dc2626">*</span></label>
+          <input class="form-input" id="channelName" maxlength="64" placeholder="如：安保值班群">
+        </div>
+        <div class="form-group">
+          <label class="form-label">渠道类型</label>
+          <select class="form-select" id="channelType" onchange="renderTypeHint()">
+            <option value="webhook">通用 Webhook</option>
+            <option value="wecom">企业微信群机器人</option>
+            <option value="dingtalk">钉钉群机器人</option>
+            <option value="feishu">飞书群机器人</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">机器人 / Webhook 地址 <span style="color:#dc2626">*</span></label>
+        <input class="form-input" id="channelEndpoint" placeholder="https://...">
+        <div class="form-hint" id="typeHint">通用 Webhook 会收到标准 JSON；群机器人会自动转换为对应的 Markdown/Text 消息。</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">签名密钥（钉钉/飞书可选）</label>
+        <input class="form-input" id="channelSecret" type="password" placeholder="编辑时留空表示不修改">
+        <label class="switch-row" id="clearSecretRow" style="margin-top:6px;display:none"><input type="checkbox" id="clearSecret"> 清除已保存密钥</label>
+      </div>
+      <div class="form-row">
+        <div class="form-group">
+          <label class="form-label">适用摄像头分组</label>
+          <select class="form-select" id="channelGroup"><option value="">全部摄像头</option></select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">同事件抑制窗口（秒）</label>
+          <input class="form-input" id="channelDedup" type="number" min="0" max="86400" value="60">
+        </div>
+        <div class="form-group">
+          <label class="form-label">请求超时（秒）</label>
+          <input class="form-input" id="channelTimeout" type="number" min="1" max="30" value="5">
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">报警类型（不勾选表示全部）</label>
+        <div class="event-checks" id="eventChecks"></div>
+      </div>
+      <label class="switch-row"><input type="checkbox" id="channelState" checked> 启用这个通知渠道</label>
+    </div>
+    <div class="modal-footer">
+      <button class="btn" onclick="closeModal('channelModal')">取消</button>
+      <button class="btn btn-primary" id="saveChannelBtn" onclick="saveChannel()">保存</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var g_channels = [];
+var g_groups = [];
+var EVENT_TYPES = [
+  ['entered_zone','进入区域'], ['loiter','滞留'], ['dwell','驻留'],
+  ['line_cross','越线'], ['line_count','越线计数'], ['direction','方向入侵'],
+  ['density','密度'], ['absence','离岗']
+];
+var TYPE_NAMES = {webhook:'通用 Webhook', wecom:'企业微信', dingtalk:'钉钉', feishu:'飞书'};
+var STATUS_NAMES = {pending:'待发送', sending:'发送中', retrying:'待重试', delivered:'已送达', failed:'失败', suppressed:'已抑制', disabled:'已停用'};
+var EVENT_NAMES = {fire_smoke:'烟火检测', motion:'运动'};
+EVENT_TYPES.forEach(function(pair) { EVENT_NAMES[pair[0]] = pair[1]; });
+
+function loadAll() {
+  Api.get('/alarm/openNotificationChannels').then(function(res) {
+    if (!res || res.code !== 1000) { showToast((res && res.msg) || '加载失败', 'error'); return; }
+    g_channels = res.data || [];
+    g_groups = res.groups || [];
+    renderSummary(res.summary || {});
+    renderChannels();
+    renderGroups();
+    document.getElementById('envNotice').style.display = res.env_webhook_configured ? '' : 'none';
+  }).catch(function() { showToast('加载失败', 'error'); });
+  loadDeliveries();
+}
+
+function renderSummary(summary) {
+  var items = [
+    ['pending', '待发送', summary.pending || 0],
+    ['retrying', '待重试', summary.retrying || 0],
+    ['delivered', '已送达', summary.delivered || 0],
+    ['failed', '失败', summary.failed || 0],
+    ['suppressed', '已抑制', summary.suppressed || 0]
+  ];
+  document.getElementById('summaryGrid').innerHTML = items.map(function(item) {
+    return '<div class="summary-item ' + item[0] + '"><div class="num">' + item[2] + '</div><div class="lbl">' + item[1] + '</div></div>';
+  }).join('');
+}
+
+function renderChannels() {
+  var body = document.getElementById('channelBody');
+  if (!g_channels.length) {
+    body.innerHTML = '<tr><td colspan="8" class="empty">还没有通知渠道。点击右上角新增企业微信、钉钉、飞书或通用 Webhook。</td></tr>';
+    return;
+  }
+  body.innerHTML = g_channels.map(function(channel) {
+    var counts = channel.delivery_counts || {};
+    var test = channel.last_test_status === 'passed' ? '成功' : (channel.last_test_status === 'failed' ? '失败' : '未测试');
+    var eventText = (channel.event_types || []).length ? channel.event_types.length + ' 类' : '全部报警';
+    return '<tr>'
+      + '<td><strong>' + escapeHtml(channel.name) + '</strong><div class="mono" style="color:#9ca3af;max-width:260px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">' + escapeHtml(channel.endpoint) + '</div></td>'
+      + '<td><span class="status-badge">' + (TYPE_NAMES[channel.channel_type] || channel.channel_type) + '</span></td>'
+      + '<td>' + escapeHtml(channel.camera_group_name || '全部摄像头') + '</td>'
+      + '<td>' + eventText + '</td>'
+      + '<td>' + Number(channel.dedup_seconds || 0) + ' 秒</td>'
+      + '<td><span class="status-badge ' + (channel.last_test_status || '') + '">' + test + '</span>' + (channel.last_error ? '<div class="mono" style="color:#b91c1c;margin-top:3px">' + escapeHtml(channel.last_error) + '</div>' : '') + '</td>'
+      + '<td><span class="status-badge ' + (channel.state ? 'delivered' : 'disabled') + '">' + (channel.state ? '启用' : '停用') + '</span></td>'
+      + '<td><div class="actions">'
+      + '<button class="mini-btn" onclick="testChannel(' + channel.id + ',this)">测试</button>'
+      + '<button class="mini-btn" onclick="openChannelModal(' + channel.id + ')">编辑</button>'
+      + '<button class="mini-btn" onclick="toggleChannel(' + channel.id + ')">' + (channel.state ? '停用' : '启用') + '</button>'
+      + '<button class="mini-btn danger" onclick="deleteChannel(' + channel.id + ')">删除</button>'
+      + '</div></td></tr>';
+  }).join('');
+}
+
+function renderGroups() {
+  var select = document.getElementById('channelGroup');
+  select.innerHTML = '<option value="">全部摄像头</option>';
+  g_groups.forEach(function(group) {
+    var option = document.createElement('option');
+    option.value = group.id;
+    option.textContent = group.name;
+    select.appendChild(option);
+  });
+}
+
+function renderEventChecks(selected) {
+  document.getElementById('eventChecks').innerHTML = EVENT_TYPES.map(function(item) {
+    var checked = selected.indexOf(item[0]) >= 0 ? ' checked' : '';
+    return '<label><input type="checkbox" value="' + item[0] + '"' + checked + '>' + item[1] + '</label>';
+  }).join('');
+}
+
+function renderTypeHint() {
+  var type = document.getElementById('channelType').value;
+  var hints = {
+    webhook: '通用 Webhook 会收到标准 JSON；群机器人会自动转换为对应的 Markdown/Text 消息。',
+    wecom: '企业微信群机器人地址通常以 qyapi.weixin.qq.com/cgi-bin/webhook/send?key= 开头。',
+    dingtalk: '钉钉群机器人若开启加签，请把加签密钥填入下方签名密钥。',
+    feishu: '飞书群机器人若开启签名校验，请把签名密钥填入下方签名密钥。'
+  };
+  document.getElementById('typeHint').textContent = hints[type] || hints.webhook;
+}
+
+function openChannelModal(id) {
+  var channel = g_channels.find(function(item) { return item.id === id; });
+  document.getElementById('channelId').value = channel ? channel.id : '';
+  document.getElementById('channelModalTitle').textContent = channel ? '编辑通知渠道' : '新增通知渠道';
+  document.getElementById('channelName').value = channel ? channel.name : '';
+  document.getElementById('channelType').value = channel ? channel.channel_type : 'webhook';
+  document.getElementById('channelEndpoint').value = channel ? channel.endpoint : '';
+  document.getElementById('channelSecret').value = '';
+  document.getElementById('channelGroup').value = channel && channel.camera_group_id ? String(channel.camera_group_id) : '';
+  document.getElementById('channelDedup').value = channel ? channel.dedup_seconds : 60;
+  document.getElementById('channelTimeout').value = channel ? channel.timeout_seconds : 5;
+  document.getElementById('channelState').checked = channel ? !!channel.state : true;
+  document.getElementById('clearSecret').checked = false;
+  document.getElementById('clearSecretRow').style.display = channel && channel.secret_configured ? '' : 'none';
+  renderEventChecks(channel ? (channel.event_types || []) : []);
+  renderTypeHint();
+  openModal('channelModal');
+}
+
+function saveChannel() {
+  var name = document.getElementById('channelName').value.trim();
+  var endpoint = document.getElementById('channelEndpoint').value.trim();
+  if (!name) { showToast('请输入渠道名称', 'warning'); return; }
+  if (!endpoint) { showToast('请输入机器人或 Webhook 地址', 'warning'); return; }
+  var eventTypes = [];
+  document.querySelectorAll('#eventChecks input:checked').forEach(function(item) { eventTypes.push(item.value); });
+  var button = document.getElementById('saveChannelBtn');
+  button.disabled = true;
+  Api.post('/alarm/openNotificationChannels', {
+    action: 'save',
+    id: document.getElementById('channelId').value || 0,
+    name: name,
+    channel_type: document.getElementById('channelType').value,
+    endpoint: endpoint,
+    secret: document.getElementById('channelSecret').value,
+    clear_secret: document.getElementById('clearSecret').checked ? 1 : 0,
+    camera_group_id: document.getElementById('channelGroup').value || 0,
+    event_types: JSON.stringify(eventTypes),
+    dedup_seconds: document.getElementById('channelDedup').value || 60,
+    timeout_seconds: document.getElementById('channelTimeout').value || 5,
+    state: document.getElementById('channelState').checked ? 1 : 0
+  }).then(function(res) {
+    button.disabled = false;
+    showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+    if (res.code === 1000) { closeModal('channelModal'); loadAll(); }
+  }).catch(function() { button.disabled = false; showToast('保存失败', 'error'); });
+}
+
+function toggleChannel(id) {
+  Api.post('/alarm/openNotificationChannels', {action: 'toggle', id: id}).then(function(res) {
+    showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+    if (res.code === 1000) loadAll();
+  });
+}
+
+function deleteChannel(id) {
+  if (!confirm('确认删除这个通知渠道？历史投递记录会保留。')) return;
+  Api.post('/alarm/openNotificationChannels', {action: 'delete', id: id}).then(function(res) {
+    showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+    if (res.code === 1000) loadAll();
+  });
+}
+
+function testChannel(id, button) {
+  button.disabled = true;
+  Api.post('/alarm/openNotificationTest', {id: id}).then(function(res) {
+    button.disabled = false;
+    showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+    loadAll();
+  }).catch(function() { button.disabled = false; showToast('测试失败', 'error'); });
+}
+
+function loadDeliveries() {
+  var status = document.getElementById('deliveryStatus').value;
+  Api.get('/alarm/openNotificationDeliveries', {status: status, limit: 80}).then(function(res) {
+    var body = document.getElementById('deliveryBody');
+    if (!res || res.code !== 1000) { body.innerHTML = '<tr><td colspan="9" class="empty">加载失败</td></tr>'; return; }
+    var rows = res.data || [];
+    if (!rows.length) { body.innerHTML = '<tr><td colspan="9" class="empty">暂无投递记录</td></tr>'; return; }
+    body.innerHTML = rows.map(function(item) {
+      var canRetry = ['failed', 'suppressed', 'disabled'].indexOf(item.status) >= 0;
+      return '<tr>'
+        + '<td class="mono">#' + item.alarm_id + '</td>'
+        + '<td>' + escapeHtml(item.stream_name || ('摄像头 #' + item.alarm_id)) + '</td>'
+        + '<td>' + escapeHtml(EVENT_NAMES[item.event_type] || item.event_type) + '</td>'
+        + '<td>' + escapeHtml(item.channel_name || '已删除渠道') + '</td>'
+        + '<td><span class="status-badge ' + item.status + '">' + (STATUS_NAMES[item.status] || item.status) + '</span></td>'
+        + '<td>' + Number(item.attempts || 0) + '</td>'
+        + '<td style="max-width:220px;color:#b91c1c">' + escapeHtml(item.last_error || '') + '</td>'
+        + '<td style="white-space:nowrap">' + escapeHtml(String(item.occurred_at || '').replace('T', ' ').substring(0, 19)) + '</td>'
+        + '<td><div class="actions">' + (canRetry ? '<button class="mini-btn" onclick="retryDelivery(' + item.id + ')">重试</button>'
+          : '<span style="color:#98a2b3">—</span>') + '</div></td>'
+        + '</tr>';
+    }).join('');
+  }).catch(function() {
+    document.getElementById('deliveryBody').innerHTML = '<tr><td colspan="9" class="empty">加载失败</td></tr>';
+  });
+}
+
+function retryDelivery(id) {
+  Api.post('/alarm/openNotificationRetry', {delivery_id: id}).then(function(res) {
+    showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+    if (res.code === 1000) loadAll();
+  });
+}
+
+loadAll();
+</script>
+{% endblock %}

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-04 137 项家底 · vibecam 内部理解系列</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/poster.css">
+</head>
+<body class="poster-page">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters" aria-current="page">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">P-04 / 05</span>
+    </nav>
+  </div>
+</header>
+
+<main class="poster-stage">
+  <nav class="poster-nav" aria-label="海报导航">
+    <a href="poster-03-alert.html">← 上一张：一条告警怎么来的</a>
+    <a href="poster-05-limits.html">下一张：先说不能的 →</a>
+    <span class="pn-pos">04 / 05</span>
+  </nav>
+
+  <article class="sheet sheet--concrete" aria-label="海报四：137 项家底">
+    <div class="sheet-spine">VIBECAM · 内部理解系列 · P-04</div>
+    <div class="sheet-body">
+
+      <div class="sheet-head">
+        <span class="sheet-id">P-04</span>
+        <span>家底</span>
+        <span class="head-spacer"></span>
+        <span>2026-11-19 · v1</span>
+      </div>
+
+      <h1 class="sheet-claim">137 项<br>不是 137 个模型</h1>
+
+      <p class="sheet-sub">13 分册图集拆成 753 条知识条目，再收敛成 137 个视觉可判的检测项，压进 20 个多标签模型。每一项都能追回图集第几册、第几条。</p>
+
+      <div class="sheet-content">
+
+        <div class="derive">
+          <div class="derive-item"><span class="d-num">13</span><span class="d-label">分册图集</span></div>
+          <span class="d-arrow">→</span>
+          <div class="derive-item"><span class="d-num">753</span><span class="d-label">条知识条目</span></div>
+          <span class="d-arrow">→</span>
+          <div class="derive-item"><span class="d-num">137</span><span class="d-label">个检测项</span></div>
+          <span class="d-arrow">→</span>
+          <div class="derive-item"><span class="d-num">20</span><span class="d-label">个模型组</span></div>
+          <span class="d-arrow">→</span>
+          <div class="derive-item"><span class="d-num">24</span><span class="d-label">项默认开启</span></div>
+        </div>
+
+        <div class="ledger">
+          <div class="ledger-row">
+            <span class="ledger-code">PPE</span>
+            <span class="ledger-name">人员个体防护</span>
+            <span class="ledger-cells"><i class="on" title="PPE-001 未佩戴安全帽"></i><i class="on" title="PPE-002 未穿反光背心"></i><i class="idle" title="PPE-003 未穿安全鞋"></i><i class="on" title="PPE-004 高处作业未系安全带或未挂锚点"></i><i class="idle" title="PPE-005 焊接切割未戴防护面罩/护目镜"></i><i class="lim" title="PPE-006 人员进入机械回转半径内"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">WEA</span>
+            <span class="ledger-name">灾害天气联动</span>
+            <span class="ledger-cells"><i class="ext" title="WEA-001 暴雨预警期间人员滞留基坑/低洼区"></i><i class="ext" title="WEA-002 大风预警期间塔机/吊篮未停机"></i><i class="ext" title="WEA-003 高温预警期间露天作业未采取降温措施"></i><i class="ext" title="WEA-004 雷电预警期间高处/金属结构作业未停止"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">FIRE</span>
+            <span class="ledger-name">明火与烟火</span>
+            <span class="ledger-cells"><i class="on" title="FIRE-001 出现明火或烟雾"></i><i class="idle" title="FIRE-002 动火点周边存在可燃物或未配置灭火器"></i><i class="idle" title="FIRE-003 配电箱/电缆周边堆放可燃物"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">MECH</span>
+            <span class="ledger-name">机械与车辆</span>
+            <span class="ledger-cells"><i class="on" title="MECH-001 人员闯入塔机回转半径/吊物作业区"></i><i class="on" title="MECH-002 吊物下方站人"></i><i class="lim" title="MECH-003 吊篮/升降设备运行中人员违规进入"></i><i class="idle" title="MECH-004 车辆/机械与人员安全距离不足"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">EDGE</span>
+            <span class="ledger-name">临边洞口与高处坠落</span>
+            <span class="ledger-cells"><i class="on" title="EDGE-001 临边防护栏/围挡缺失或破损"></i><i class="on" title="EDGE-002 水平洞口未盖板、未封闭"></i><i class="on" title="EDGE-003 高处作业无可靠立足点、未挂安全带"></i><i class="lim" title="EDGE-004 垂直通道（爬梯/马道）缺失或防护缺失"></i><i class="idle" title="EDGE-005 上下作业面未设置防护栏杆"></i><i class="idle" title="EDGE-006 桩孔口/井孔口防护缺失"></i><i class="lim" title="EDGE-007 人工挖孔桩作业防坠措施缺失"></i><i class="idle" title="EDGE-008 内支撑梁/钢支撑临边防护缺失"></i><i class="lim" title="EDGE-009 脚手架与结构外表面之间未采取水平防护 / 电梯井道内未防护且井口未设防护门"></i><i class="idle" title="EDGE-010 装饰装修阶段临边、洞口防护缺失"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">PIT</span>
+            <span class="ledger-name">基坑工程</span>
+            <span class="ledger-cells"><i class="on" title="PIT-001 基坑支护缺失或形式不符设计"></i><i class="on" title="PIT-002 降排水失效，坑内积水"></i><i class="ext" title="PIT-003 基坑开挖违规（超挖、掏挖、放坡不足）"></i><i class="on" title="PIT-004 坑边 2m 内存在堆载或车辆占压"></i><i class="on" title="PIT-005 基坑周边临边防护/上下通道缺失"></i><i class="ext" title="PIT-006 基坑变形监测异常或测点缺失"></i><i class="ext" title="PIT-007 支撑拆除违规（擅自拆除、支撑悬空）"></i><i class="lim" title="PIT-008 基坑作业环境（带电、明火、照明不足）"></i><i class="lim" title="PIT-009 基坑直壁无支护开挖"></i><i class="ext" title="PIT-010 坑边荷载超出设计限值"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">SCAF</span>
+            <span class="ledger-name">脚手架</span>
+            <span class="ledger-cells"><i class="on" title="SCAF-001 脚手架构配件明显损坏、锈蚀或缺失"></i><i class="on" title="SCAF-002 立杆与基础缺陷（垫板缺失、悬空）"></i><i class="on" title="SCAF-003 构造缺陷（剪刀撑、连墙件缺失）"></i><i class="idle" title="SCAF-004 悬挑式脚手架悬挑层防护措施缺失"></i><i class="lim" title="SCAF-005 物料平台/操作平台构造缺陷（高宽比、搁置点、支撑点）"></i><i class="on" title="SCAF-006 脚手架使用违规（擅自拆连墙件、混搭）"></i><i class="ext" title="SCAF-007 脚手架超载"></i><i class="lim" title="SCAF-008 附着式升降脚手架架体构造缺陷"></i><i class="lim" title="SCAF-009 竖向主框架构造缺陷"></i><i class="lim" title="SCAF-010 水平支承结构构造缺陷"></i><i class="lim" title="SCAF-011 附着支承装置缺失或连接不牢"></i><i class="lim" title="SCAF-012 升降机构缺陷（齿条、滚轮、制动）"></i><i class="lim" title="SCAF-013 特殊部位构造缺陷"></i><i class="lim" title="SCAF-014 附着式升降脚手架使用违规（违规升降、超员）"></i><i class="ext" title="SCAF-015 脚手架材料及构配件不合格（合格证/见证取样复检）"></i><i class="lim" title="SCAF-016 悬挑式卸料平台搁置点/拉结点/支撑点未设在稳定主体结构上且未可靠连接"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">LIFT</span>
+            <span class="ledger-name">起重与升降设备</span>
+            <span class="ledger-cells"><i class="ext" title="LIFT-001 塔机安全保护装置失效（力矩/起重量/高度限位被短接）"></i><i class="idle" title="LIFT-002 塔机金属结构与连接缺陷"></i><i class="idle" title="LIFT-003 塔机附着装置缺陷"></i><i class="idle" title="LIFT-004 塔机爬升系统缺陷"></i><i class="on" title="LIFT-005 塔机机构及零部件缺陷（钢丝绳、制动器、吊钩、防脱）"></i><i class="ext" title="LIFT-006 塔机基础及配重缺陷"></i><i class="lim" title="LIFT-007 塔机电气控制及保护缺陷（接地、限位开关）"></i><i class="idle" title="LIFT-008 塔机与建构筑物/相邻塔机安全距离不足"></i><i class="idle" title="LIFT-009 塔机违规吊运短物料（吊物上站人）"></i><i class="ext" title="LIFT-010 施工升降机安全装置及防冲顶措施失效"></i><i class="idle" title="LIFT-011 施工升降机金属结构与连接缺陷"></i><i class="idle" title="LIFT-012 施工升降机螺栓销轴连接缺陷"></i><i class="idle" title="LIFT-013 施工升降机附墙装置缺陷"></i><i class="idle" title="LIFT-014 施工升降机防护设施缺陷（围栏、卸料口防护）"></i><i class="lim" title="LIFT-015 施工升降机层门缺失或未关闭"></i><i class="lim" title="LIFT-016 施工升降机电气系统缺陷"></i><i class="idle" title="LIFT-017 施工升降机传动系统缺陷"></i><i class="lim" title="LIFT-018 施工升降机基础积水 / 基础设在地下室顶板未验算"></i><i class="idle" title="LIFT-019 施工升降机笼顶防护围栏缺失 / 吊笼内应急救援梯缺失"></i><i class="lim" title="LIFT-020 施工升降机吊笼与建筑物安全距离不足 / 无限载限员标记 / 铭牌缺失"></i><i class="idle" title="LIFT-021 高处作业吊篮构配件缺陷"></i><i class="idle" title="LIFT-022 吊篮悬挂机构缺陷"></i><i class="idle" title="LIFT-023 吊篮悬吊平台缺陷（护栏、底板）"></i><i class="ext" title="LIFT-024 吊篮安全装置缺陷（安全锁、限位）"></i><i class="idle" title="LIFT-025 吊篮起升机构缺陷"></i><i class="lim" title="LIFT-026 吊篮电气控制系统缺陷"></i><i class="ext" title="LIFT-027 吊篮升降作业违规（超载、违规挂靠）"></i><i class="idle" title="LIFT-028 门式起重机防高坠措施缺失"></i><i class="idle" title="LIFT-029 物料提升机防高坠措施缺失"></i><i class="idle" title="LIFT-030 桥式起重机防高坠措施缺失"></i><i class="ext" title="LIFT-031 吊篮超载使用 / 安全锁失效 / 安全绳未独立悬挂"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">FORM</span>
+            <span class="ledger-name">模板与支撑</span>
+            <span class="ledger-cells"><i class="on" title="FORM-001 模板支架构配件明显损坏、锈蚀或缺失"></i><i class="on" title="FORM-002 模板支架立杆与基础缺陷"></i><i class="lim" title="FORM-003 支架构造缺陷（可调托撑缺失、悬臂超长、主次龙骨支承不当）"></i><i class="lim" title="FORM-004 模板系统缺陷（梁模板主龙骨悬臂长度大、次龙骨木枋平放）"></i><i class="on" title="FORM-005 不同支架体系混搭使用"></i><i class="ext" title="FORM-006 铝合金模板早拆支撑体系违规"></i><i class="ext" title="FORM-015 模板支架材料及构配件不合格（合格证/见证取样复检）"></i><i class="ext" title="FORM-016 支架超堆载（浇筑超载、堆料超限）"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">STEL</span>
+            <span class="ledger-name">钢结构与焊接</span>
+            <span class="ledger-cells"><i class="idle" title="STEL-001 钢构件储存运输缺陷（堆放超高、支垫不当）"></i><i class="lim" title="STEL-002 钢构件吊装缺陷（吊点、索具、指挥）"></i><i class="lim" title="STEL-003 钢结构安装及临时连接缺陷（高强螺栓、临时固定）"></i><i class="on" title="STEL-004 焊接切割作业缺陷（无接火盆、飞溅、无动火证）"></i><i class="idle" title="STEL-005 防腐防火涂装缺陷（漏涂）"></i><i class="idle" title="STEL-006 桁架楼承板施工缺陷（板缝、支撑、随意开孔）"></i><i class="idle" title="STEL-007 高处作业防护缺失（登高作业、洞口临边）"></i><i class="idle" title="STEL-008 人员个体防护缺失（安全带、面部防护）"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">PRE</span>
+            <span class="ledger-name">装配式预制构件</span>
+            <span class="ledger-cells"><i class="idle" title="PRE-001 预制构件运输缺陷（超宽、超高、无标识牌）"></i><i class="idle" title="PRE-002 预制构件存放缺陷（堆放超高、支垫不当）"></i><i class="lim" title="PRE-003 预制构件吊装缺陷"></i><i class="lim" title="PRE-004 预制构件安装缺陷（连接、灌浆、就位偏差）"></i><i class="idle" title="PRE-005 模板与临时支撑缺陷（独立支撑缺失、叠层支撑）"></i><i class="idle" title="PRE-006 装配式高处作业防护缺失"></i><i class="idle" title="PRE-007 外防护缺失（临边、洞口）"></i><i class="idle" title="PRE-008 预制构件安装未采取防失稳措施（单榀钢桁架/屋架）"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">TUN</span>
+            <span class="ledger-name">隧道工程</span>
+            <span class="ledger-cells"><i class="lim" title="TUN-001 盾构法作业隐患"></i><i class="lim" title="TUN-002 矿山法作业隐患"></i><i class="lim" title="TUN-003 盾构/TBM 安全通道与筒体作业防坠措施缺失"></i><i class="lim" title="TUN-004 管片拼装平台/暗挖二衬台车/开挖台架作业防坠措施缺失"></i><i class="lim" title="TUN-005 盾构开仓与隧道内修缺作业防坠措施缺失"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">ELEC</span>
+            <span class="ledger-name">临时用电</span>
+            <span class="ledger-cells"><i class="ext" title="ELEC-001 一机一闸一漏一箱不合规"></i><i class="on" title="ELEC-002 配电箱无防护、未上锁、箱前堆物"></i><i class="on" title="ELEC-003 电线拖地、破损、随地敷设"></i><i class="ext" title="ELEC-004 保护接地/接零缺失"></i><i class="ext" title="ELEC-005 施工照明照度不足"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">GEN</span>
+            <span class="ledger-name">现场秩序与通用</span>
+            <span class="ledger-cells"><i class="lim" title="GEN-001 围栏缺失"></i><i class="idle" title="GEN-002 非作业人员进入施工区域"></i><i class="lim" title="GEN-003 人员倒地/长时间静止"></i><i class="idle" title="GEN-004 黑暗环境违规作业"></i><i class="ext" title="GEN-005 扬尘/雾霾影响作业"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">DECO</span>
+            <span class="ledger-name">装饰装修阶段</span>
+            <span class="ledger-cells"><i class="idle" title="DECO-001 屋面、屋面构架作业防护缺失"></i><i class="lim" title="DECO-002 攀登与悬空作业防护缺失"></i><i class="idle" title="DECO-003 高空作业车作业防护缺失"></i><i class="idle" title="DECO-004 幕墙工程防坠防护缺失"></i><i class="idle" title="DECO-005 井道风管安装工程防护缺失"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">MUNI</span>
+            <span class="ledger-name">市政工程</span>
+            <span class="ledger-cells"><i class="lim" title="MUNI-001 挡土墙、高边坡施工防坠措施缺失"></i><i class="lim" title="MUNI-002 管道施工防坠措施缺失"></i><i class="lim" title="MUNI-003 沉井作业防坠措施缺失"></i><i class="idle" title="MUNI-004 水上作业钢平台（栈桥）防坠措施缺失"></i><i class="lim" title="MUNI-005 城市桥梁工程防坠措施缺失"></i><i class="idle" title="MUNI-006 城市给排水处理站防坠措施缺失"></i><i class="lim" title="MUNI-007 钢板桩（围堰）作业防坠措施缺失"></i><i class="lim" title="MUNI-008 顶管工作井及接收井作业防坠措施缺失"></i></span>
+          </div>
+          <div class="ledger-row">
+            <span class="ledger-code">MAJOR</span>
+            <span class="ledger-name">重大事故隐患判定</span>
+            <span class="ledger-cells"><i class="idle" title="MAJOR-000 重大事故隐患判定标准条目（占位）"></i></span>
+          </div>
+        </div>
+
+        <div class="legend">
+          <span><i class="on"></i>默认开启 24</span>
+          <span><i class="lim"></i>B 档：机位有要求 45</span>
+          <span><i class="ext"></i>需接外部数据 23</span>
+          <span><i></i>其余可开 45</span>
+        </div>
+
+        <div class="grade">
+          <div><span class="g-key">A 可定位</span><span class="g-val">68</span><span class="g-note">隐患附着在物体上，能直接落成 bbox</span></div>
+          <div><span class="g-key">B 弱可定位</span><span class="g-val">45</span><span class="g-note">要参照物或 ROI 标定，机位不对就不可判</span></div>
+          <div><span class="g-key">C 不可定位</span><span class="g-val">1</span><span class="g-note">判定对象不在画面上，不进 L2（LIFT-008）</span></div>
+        </div>
+
+        <div class="scene-block">
+          <h2 class="block-label">默认开启是按机位分组生效，不是 24 项全局开</h2>
+          <div class="scenes">
+            <div class="scene"><span class="s-id">SC-PASSAGE</span><span class="s-name">人员通道</span><span class="s-n">6 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-WORKFACE</span><span class="s-name">作业面</span><span class="s-n">6 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-PIT</span><span class="s-name">基坑区</span><span class="s-n">8 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-TOWER</span><span class="s-name">塔吊区</span><span class="s-n">4 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-SCAFFOLD</span><span class="s-name">架体区</span><span class="s-n">7 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-EDGE</span><span class="s-name">临边洞口</span><span class="s-n">4 <small>项</small></span></div>
+            <div class="scene"><span class="s-id">SC-POWER</span><span class="s-name">配电区</span><span class="s-n">2 <small>项</small></span></div>
+          </div>
+        </div>
+
+      </div>
+
+      <div class="sheet-foot">
+        <span>出处 registry/hazard-items.yaml　·　registry/knowledge/vol-01…10、12　·　docs/SPEC.md §5</span>
+        <span class="foot-spacer"></span>
+        <span class="foot-id">P-04 / 05</span>
+      </div>
+
+    </div>
+  </article>
+
+  <p class="poster-caption"><b>怎么读：</b>一个方格 = 一个检测项。黄色是开箱即开的 24 项；斜纹是机位决定成败的 45 项；虚线框是等外部数据的 23 项。</p>
+</main>
+
+<script>
+  // 裸图模式：只在导出 PNG 时用，?bare=1 去掉站点头栏与页脚说明
+  if (location.search.includes("bare")) document.documentElement.classList.add("bare");
+</script>
+
+</body>
+</html>

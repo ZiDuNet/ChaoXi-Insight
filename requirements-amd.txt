@@ -1,0 +1,33 @@
+# AMD Ryzen AI MAX+ 395 (gfx1151 + XDNA NPU) 专用运行时
+#
+# 这些包不进 requirements-linux.txt：主 requirements 装的是 onnxruntime-gpu
+# （CUDA 版），而本机需要的是 ROCm/HIP 版 PyTorch 与带 VitisAI 的 ONNX Runtime。
+# 两者同名冲突，所以 AMD 机器单独用本文件，安装位置见 AMD_MAX395.md §3。
+
+# --- GPU 推理（ROCm 版 PyTorch，HIP 暴露为 cuda 设备）---
+# 安装位置：<项目>/.runtime/rocm-torch（由 deploy/ubuntu/setup.sh 处理）
+# 必须含 gfx1151 arch_list；rocm7.1 的 2.13.0 在本机 hipMalloc 段错误，勿用。
+torch==2.14.1+rocm7.2
+torchvision==0.25.1+rocm7.2
+ultralytics==8.4.216
+
+# --- NPU 推理（VitisAI EP）---
+# 安装位置：~/.venv-rai（独立 venv，由 deploy/ubuntu/setup.sh 处理）
+# 该 wheel 自带 VitisAIExecutionProvider，与 ROCm EP 不能共存于同一 ORT。
+onnxruntime-vitisai==1.30.0
+
+# --- NPU 模型量化（把 FP32 模型转成 a8w8，才能落到 NPU）---
+# 安装到 ~/.venv-rai，用 tools/quantize_npu.py 调用。
+# quark 只声明了部分依赖，下面几个必须一起装，否则 import 阶段就失败。
+amd-quark==0.13
+joblib
+scipy
+sentencepiece
+onnxscript
+onnxslim>=0.1.84
+plotly
+ninja
+
+# --- 其余引擎（CPU 通用）---
+openvino==2026.4.1
+onnx==1.22.0

@@ -1,0 +1,14 @@
+<div class="modal-overlay ai-modal-overlay" id="aiPreviewModal">
+    <div class="modal ai-preview-modal">
+        <div class="modal-header">
+            <span class="modal-title">AI 实时预览<span id="aiPreviewName"></span></span>
+            <span class="modal-head-acts">
+                <a class="modal-newtab" id="aiPreviewNewTab" href="/stream/live" target="_blank" rel="noopener">新窗口打开</a>
+                <button class="modal-close" onclick="closeAiPreview()">&times;</button>
+            </span>
+        </div>
+        <div class="modal-body ai-preview-body">
+            <iframe id="aiPreviewFrame" src="about:blank" title="AI 实时预览" allow="autoplay; fullscreen"></iframe>
+        </div>
+    </div>
+</div>

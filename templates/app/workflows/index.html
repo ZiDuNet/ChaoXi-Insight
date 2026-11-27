@@ -1,0 +1,529 @@
+{% extends "app/base.html" %}
+{% load static %}
+{% block title %}{{ workflow_title }}{% endblock %}
+{% block page_title %}{{ workflow_title }}{% endblock %}
+{% block body_class %}{% if workflow_panel == 'editor' %}workflow-editor-body{% endif %}{% endblock %}
+{% block nav_workflow_editor %}{% if workflow_panel == 'editor' %}active{% endif %}{% endblock %}
+{% block nav_workflow_bindings %}{% if workflow_panel == 'bindings' %}active{% endif %}{% endblock %}
+{% block nav_workflow_events %}{% if workflow_panel == 'events' %}active{% endif %}{% endblock %}
+{% block nav_workflow_agent %}{% if workflow_panel == 'agent' %}active{% endif %}{% endblock %}
+{% block nav_workflow_reports %}{% if workflow_panel == 'reports' %}active{% endif %}{% endblock %}
+{% block nav_workflow_samples %}{% if workflow_panel == 'samples' %}active{% endif %}{% endblock %}
+{% block nav_workflow_integrations %}{% if workflow_panel == 'integrations' %}active{% endif %}{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261127-58">{% endblock %}
+{% block content %}
+<main class="workflow-app" id="workflowApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}" data-panel="{{ workflow_panel }}" data-workflow-id="{{ workflow_id }}">
+  <section class="workflow-view{% if workflow_panel == 'editor' %} is-active{% endif %}" data-panel="editor">
+    <div class="workflow-editor-bar">
+      <div class="wf-eb-left">
+        <a class="wf-eb-back" href="/workflow/index" title="返回流程列表">←</a>
+        <input id="workflowName" class="wf-eb-name" aria-label="流程名称" maxlength="120" placeholder="流程名称">
+        <span id="workflowState" class="wf-eb-state" role="status">正在载入…</span>
+        <button id="triggerSummary" class="wf-eb-trigger" type="button" aria-expanded="false" hidden></button>
+        <div id="triggerPopover" class="wf-trigger-popover" hidden>
+          <header class="wf-trigger-popover-head">
+            <div><strong>触发方式</strong><span>同一个流程可以同时有视频、事件和定时触发</span></div>
+            <button id="triggerPopoverClose" type="button" aria-label="关闭触发方式">×</button>
+          </header>
+          <div id="triggerPopoverList" class="wf-trigger-list"></div>
+          <p id="triggerPopoverNote" class="wf-trigger-note"></p>
+          <footer class="wf-trigger-popover-foot">
+            <button id="addTimerTrigger" type="button">＋ 添加定时触发</button>
+            <button id="triggerHelp" type="button">双触发怎么接？</button>
+          </footer>
+        </div>
+      </div>
+      <div class="wf-eb-center" role="tablist">
+        <span class="is-active">画布</span><a href="/workflow/events">事件</a><a href="/workflow/bindings">布控</a>
+      </div>
+      <div class="wf-eb-right">
+        <button id="editorHelp" class="wf-eb-help" type="button" aria-label="使用说明" title="画布使用说明">?</button>
+        <button id="debugWorkflow" class="wf-eb-btn" type="button">测试</button>
+        <button id="saveWorkflow" class="wf-eb-btn" type="button">保存</button>
+        <button id="publishWorkflow" class="wf-eb-publish" type="button">发布</button>
+        <button id="editorMore" class="wf-eb-more" type="button" aria-label="更多操作" aria-expanded="false">⋯</button>
+        <div class="wf-eb-menu" id="editorMoreMenu" hidden>
+          <label>切换流程<select id="workflowSelect"></select></label>
+          <label>已发布版本<select id="versionSelect"></select></label>
+          <p class="wf-eb-menu-note" id="versionSummary">尚未发布版本</p>
+          <button id="rollbackWorkflow" type="button">设为新建布控的默认版本</button>
+          <p class="wf-eb-menu-note">只影响之后新建的布控，不会改动已在运行的布控。</p>
+          <button id="rolloutWorkflow" type="button">把所选版本部署到全部布控</button>
+          <button id="archiveWorkflow" type="button" class="is-danger">归档流程</button>
+        </div>
+        <button id="newWorkflow" type="button" hidden>新建</button>
+      </div>
+    </div>
+    <div id="workflowReleaseBanner" class="wf-release-banner" hidden>
+      <div class="wf-release-text"><strong id="workflowReleaseTitle">有新版本未部署</strong><span id="workflowReleaseText"></span></div>
+      <div class="wf-release-actions"><button id="workflowReleaseApply" class="wf-primary" type="button">立即部署</button><button id="workflowReleaseDismiss" type="button">稍后</button></div>
+    </div>
+    <div class="workflow-editor-shell is-palette-hidden">
+      <aside class="workflow-palette">
+        <div class="workflow-palette-head"><h2>添加节点</h2><input id="paletteSearch" type="search" placeholder="搜索节点" aria-label="搜索节点"></div>
+        <p class="workflow-palette-tip">点击节点加入画布，拖动节点右侧圆点连接下一步。</p>
+        <div id="workflowPalette"></div>
+        <h2>起始模板</h2>
+        <p class="workflow-palette-tip">模板只是起点，载入后所有节点都可以修改。</p>
+        <div id="workflowTemplates"></div>
+      </aside>
+      <section class="workflow-canvas-panel" aria-label="流程编辑画布">
+        <button id="togglePalette" class="wf-canvas-add" type="button" aria-controls="workflowPalette" aria-expanded="false">＋ 添加节点</button>
+        <div class="workflow-canvas-toolbar">
+          <span class="wf-zoom-group"><button id="zoomOut" aria-label="缩小" title="缩小">−</button><button id="zoomValue" type="button" title="恢复到 100%">100%</button><button id="zoomIn" aria-label="放大" title="放大">+</button><button id="fitCanvas" title="缩放显示全部节点（F）">适应</button></span>
+          <span class="wf-tools-group"><button id="autoLayout" title="按连线关系重新排列节点">自动整理</button><button id="focusCanvas" title="进入或退出专注画布">专注</button><button id="deleteNode" disabled title="删除选中的节点或连线">删除</button></span>
+          <span class="workflow-canvas-hint">滚轮缩放 · 空白处平移 · Delete 删除 · Ctrl+S 保存 · F 适应画布</span>
+        </div>
+        <div id="workflowCanvas" class="workflow-canvas" aria-label="流程节点画布"></div>
+        <div id="canvasOverflow" class="workflow-canvas-overflow" hidden>
+          <button id="overflowLeft" type="button" title="把画布移到左侧节点" hidden>←</button>
+          <span id="overflowText"></span>
+          <button id="overflowRight" type="button" title="把画布移到右侧节点" hidden>→</button>
+        </div>
+        <div id="canvasStart" class="workflow-canvas-start" hidden>
+          <div class="workflow-canvas-start-head"><strong>开始搭建流程</strong><button id="canvasStartClose" type="button" aria-label="关闭引导">×</button></div>
+          <p>选一个最接近的场景，载入后改模型、检测类别和区域槽位即可。</p>
+          <div id="canvasStartTemplates" class="workflow-canvas-start-grid"></div>
+          <button id="canvasStartDetect" type="button">＋ 先加一个 YOLO 检测节点</button>
+        </div>
+        <section id="debugPanel" class="workflow-debug" aria-hidden="true">
+          <header class="workflow-debug-head">
+            <div><strong>流程调试</strong><span id="debugStatus" role="status">上传一张图或抓取摄像头画面，逐步查看每个节点的输入输出。</span></div>
+            <div class="workflow-debug-head-actions">
+              <button id="debugClose" type="button" aria-label="收起调试面板">收起</button>
+            </div>
+          </header>
+          <p class="workflow-debug-image-note">当前图像＝上游裁剪后的目标小图；整帧原图＝摄像机完整画面（忽略裁剪）。</p>
+          <div class="workflow-debug-body">
+            <aside class="workflow-debug-setup">
+              <div class="workflow-debug-fields">
+                <label class="wf-debug-col">图片来源<select id="debugSource"><option value="upload">上传图片</option><option value="camera">摄像头抓帧</option></select></label>
+                <label class="wf-debug-col">调试帧率<input id="debugFps" type="number" min="0.2" max="12" step="0.2" value="2"></label>
+                <label class="wf-debug-span2">区域与方向线<select id="debugBinding"></select></label>
+                <label id="debugImageRow" class="wf-debug-span2"><span class="wf-visually-hidden">选择图片</span><input id="debugImage" type="file" accept="image/jpeg,image/png,image/webp"></label>
+                <label id="debugCameraRow" class="wf-debug-span2" hidden><span class="wf-visually-hidden">摄像头</span><select id="debugCamera"></select></label>
+              </div>
+              <div class="workflow-debug-switches">
+                <label class="workflow-check" title="勾选后会真实调用视觉大模型，可能产生费用和数秒延迟"><input id="debugLiveVlm" type="checkbox" checked>视觉大模型</label>
+                <label class="workflow-check" title="勾选后会真实请求第三方连接器"><input id="debugLiveLookup" type="checkbox">第三方查询</label>
+                <label class="workflow-check" title="根据大模型返回自动发现可映射字段，不会写入生产数据"><input id="debugProbeVlm" type="checkbox" checked>自动探索</label>
+                <label class="workflow-check" title="忽略定时触发器的间隔和每日时刻限制，仅用于调试，不影响线上运行"><input id="debugForceTimers" type="checkbox">强制定时</label>
+              </div>
+              <div class="workflow-debug-actions">
+                <button id="debugRunAll" type="button" class="wf-cta">全流程运行</button>
+                <button id="debugRunUntil" type="button">到选中节点</button>
+                <button id="debugRerun" type="button">重跑</button>
+              </div>
+              <p class="workflow-hint workflow-debug-note">演练模式：不写事件、不告警、不通知；勾选大模型或第三方查询会真实调用外部服务。</p>
+            </aside>
+            <section class="workflow-debug-main">
+              <div class="workflow-debug-preview">
+                <img id="debugImagePreview" alt="" hidden>
+                <canvas id="debugBoxCanvas"></canvas>
+                <div id="debugPreviewEmpty">尚未载入调试画面</div>
+              </div>
+              <div id="debugGeometryTools" class="workflow-debug-geometry" hidden>
+                <div class="workflow-debug-geometry-head">
+                  <strong>临时绘制</strong>
+                  <select id="debugGeometrySlot" aria-label="选择区域或方向线槽位"></select>
+                  <span id="debugGeometryHint" class="workflow-hint">当前流程不需要区域/方向线</span>
+                </div>
+                <div id="debugGeometryActions" class="workflow-debug-geometry-actions">
+                  <button id="debugGeometryRect" type="button">矩形</button>
+                  <button id="debugGeometryPolygon" type="button">多边形</button>
+                  <button id="debugGeometryLine" type="button">方向线</button>
+                  <span class="workflow-geometry-sep"></span>
+                  <button id="debugGeometryUndo" type="button">撤销</button>
+                  <button id="debugGeometryClear" type="button">清除</button>
+                </div>
+                <p id="debugGeometryNote" class="workflow-hint workflow-debug-geometry-note">临时图形只用于本次调试，不会写入布控。矩形点两个对角点；多边形双击或按 Enter 闭合；方向线点起点和终点。</p>
+              </div>
+              <div id="debugWarnings" class="workflow-debug-warnings" hidden></div>
+              <div id="debugTimeline" class="workflow-debug-timeline"><p class="workflow-hint">运行后会在这里列出每个节点的执行结果。</p></div>
+            </section>
+            <aside id="debugDetail" class="workflow-debug-detail"><p class="workflow-hint">选择节点查看输入、输出和可映射字段。</p></aside>
+          </div>
+        </section>
+      </section>
+      <aside class="workflow-inspector" id="workflowInspector"><div class="workflow-inspector-head"><h2 id="inspectorTitle">节点配置</h2><button id="closeInspector" type="button" aria-label="关闭属性面板" title="关闭属性面板">×</button></div><div id="nodeInspector"><p>选择节点编辑参数。</p></div></aside>
+    </div>
+  </section>
+  <section class="workflow-view{% if workflow_panel == 'bindings' %} is-active{% endif %}" data-panel="bindings">
+    <div class="wf-page wf-page-wide wf-binding-page">
+      <header class="wf-page-head">
+        <div><h2>AI 布控</h2><p>按摄像头管理已发布流程。同一路摄像头可以绑定多条流程，每条布控独立设置区域、方向线、采样帧率与覆盖参数。布控固定创建时的版本，发布新版本不会自动改变它。</p></div>
+        <div class="wf-page-actions">
+          <button id="loadBindings" class="wf-ghost">刷新</button>
+          <button id="bindManyOpen" class="wf-ghost">批量布控</button>
+          <button id="newBindingTop" class="wf-primary">＋ 添加布控</button>
+        </div>
+      </header>
+      <p id="bindingNotice" class="workflow-notice" hidden></p>
+      <div id="bindingOverview" class="wf-bind-overview"></div>
+      <section class="wf-bind-workbench">
+        <aside class="wf-camera-rail" aria-label="摄像头列表">
+          <header class="wf-camera-rail-head">
+            <div class="wf-camera-rail-title"><strong>摄像头</strong><span id="cameraFilterCount" class="wf-muted-text"></span></div>
+            <input id="cameraSearch" type="search" placeholder="搜索名称或设备号" aria-label="搜索摄像头">
+            <div class="wf-segmented wf-segmented-block" id="cameraFilter" role="group" aria-label="摄像头筛选">
+              <button type="button" data-filter="all" class="is-active">全部</button>
+              <button type="button" data-filter="bound">已布控</button>
+              <button type="button" data-filter="unbound">未布控</button>
+              <button type="button" data-filter="issue">需处理</button>
+            </div>
+          </header>
+          <div id="cameraOverview" class="wf-camera-list"></div>
+          <footer class="wf-camera-rail-foot"><span id="cameraRailSummary">正在读取摄像头…</span></footer>
+        </aside>
+        <section class="wf-camera-detail">
+          <header class="wf-camera-detail-head">
+            <div class="wf-camera-identity">
+              <span id="cameraDetailDot" class="wf-camera-dot" aria-hidden="true"></span>
+              <div class="wf-camera-identity-text">
+                <h3 id="cameraDetailName">选择一路摄像头</h3>
+                <p id="cameraDetailMeta">从左侧选择摄像头，查看已绑定流程和运行状态。</p>
+              </div>
+            </div>
+            <div class="wf-camera-detail-actions">
+              <a id="cameraLiveLink" class="wf-ghost" href="#" hidden>实时画面</a>
+              <button id="cameraNewBinding" class="wf-primary" type="button">＋ 为此摄像头添加布控</button>
+            </div>
+          </header>
+          <div class="wf-bind-toolbar">
+            <label class="wf-inline-field wf-bind-camera-select">快速切换<select id="bindingFilterStream" aria-label="按摄像头筛选"></select></label>
+            <label class="wf-inline-field">状态<select id="bindingFilterStatus" aria-label="按状态筛选">
+              <option value="">全部状态</option>
+              <option value="enabled">已启用</option>
+              <option value="disabled">已停用</option>
+              <option value="missing">待补区域</option>
+              <option value="broken">版本异常</option>
+            </select></label>
+            <label class="wf-bind-search"><span class="wf-visually-hidden">搜索布控</span><input id="bindingSearch" type="search" placeholder="搜索布控名称或流程"></label>
+            <div class="wf-bind-toolbar-actions">
+              <label class="wf-bulk-check" title="全选当前摄像头下的布控"><input type="checkbox" id="bindingSelectAll"> 全选</label>
+              <button id="bindingBulkEnable" class="wf-ghost" type="button" disabled>批量启用</button>
+              <button id="bindingBulkDisable" class="wf-ghost" type="button" disabled>批量停用</button>
+              <button id="bindingBulkDelete" class="wf-ghost is-danger" type="button" disabled>批量删除</button>
+              <button id="bindingBulkClear" class="wf-ghost" type="button" hidden>取消选择</button>
+              <span id="bindingBulkCount" class="wf-muted-text">未选择</span>
+            </div>
+          </div>
+          <div id="bindingUpgradeBanner" class="wf-upgrade-banner" hidden></div>
+          <div id="bindingRuntime" class="workflow-runtime-status" role="status" aria-live="polite" hidden></div>
+          <div id="bindingList" class="wf-binding-list"></div>
+          <div id="bindingEmpty" class="wf-bind-empty" hidden></div>
+          <footer class="wf-bind-foot">
+            <span id="bindingCount">共 0 条布控</span>
+            <span class="wf-muted-text">区域属于布控：同一个流程挂到不同摄像头，可分别绘制不同位置。</span>
+          </footer>
+        </section>
+      </section>
+      <select id="bindingStream" hidden aria-hidden="true"></select>
+      <details class="wf-trial-card">
+        <summary><strong>短视频演练</strong><span>使用本地短视频验证流程与区域，不触发生产事件、告警或通知。</span></summary>
+        <div class="workflow-form-grid"><label>选择视频<input id="trialFile" type="file" accept="video/mp4,video/webm,video/quicktime"></label><label>演练帧率<input id="trialFps" type="number" min="0.2" max="6" step="0.2" value="1"></label></div>
+        <div class="workflow-actions"><button id="startTrial">运行演练</button></div>
+        <div id="trialProgress" class="wf-inline-status" role="status"></div><div id="trialResult"></div>
+      </details>
+    </div>
+    <div id="bindManyPanel" class="workflow-modal-overlay" hidden>
+      <div class="workflow-modal wf-bind-many-modal" role="dialog" aria-modal="true" aria-labelledby="bindManyTitle">
+        <header class="workflow-modal-head">
+          <div><h3 id="bindManyTitle">批量布控</h3><p>把一个已发布流程一次挂到多路摄像头，名称默认取摄像头名；区域仍按摄像头各自绘制。</p></div>
+          <button id="bindManyClose" type="button" aria-label="关闭">×</button>
+        </header>
+        <div class="workflow-modal-body">
+          <div class="workflow-form-grid">
+            <label>业务流程<select id="bindManyWorkflow"></select></label>
+            <label>绑定版本<select id="bindManyVersion"></select></label>
+            <label>名称后缀（可选）<input id="bindManySuffix" maxlength="40" placeholder="例如：-区域入侵"></label>
+            <label class="wf-rate-field">采样频率
+              <span class="wf-rate-inputs">每 <input id="bindManyFpsSeconds" type="number" min="0.2" max="60" step="0.1" value="2" aria-label="批量布控采样间隔秒数"> 秒 <input id="bindManyFpsFrames" type="number" min="1" max="720" step="1" value="1" aria-label="批量布控采样帧数"> 帧</span>
+              <small id="bindManyFpsHint" class="wf-rate-hint">≈ 0.5 帧/秒</small>
+              <input id="bindManyFps" type="hidden" value="0.5">
+            </label>
+            <div class="wf-channel-field">
+              <div class="wf-channel-head"><span>告警渠道</span><small>应用到本次选中的摄像头</small></div>
+              <div id="bindManyChannels" class="wf-channel-checks"></div>
+              <p class="workflow-hint">留空表示沿用各摄像头「通知设置」里的渠道。</p>
+            </div>
+            <label class="workflow-check"><input id="bindManyEnabled" type="checkbox" checked>创建后立即启用</label>
+          </div>
+          <p id="bindManyHint" class="workflow-hint">选择摄像头后创建；已绑定同一流程的摄像头会自动跳过。</p>
+          <div class="wf-bind-many-tools">
+            <input id="bindManySearch" type="search" placeholder="搜索摄像头">
+            <button id="bindManyAll" type="button" class="wf-ghost">全选可选</button>
+            <button id="bindManyNone" type="button" class="wf-ghost">清空</button>
+            <span id="bindManyCount" class="wf-muted-text">已选 0 路</span>
+          </div>
+          <div id="bindManyList" class="wf-camera-checks"></div>
+          <div id="bindManyResult"></div>
+        </div>
+        <footer class="workflow-modal-foot">
+          <span class="workflow-hint">创建后固定使用所选版本，之后可在单条布控上手动升级。</span>
+          <div class="workflow-modal-actions"><button id="bindManySubmit" class="wf-cta" type="button">创建布控</button></div>
+        </footer>
+      </div>
+    </div>
+  </section>
+  <section class="workflow-view" data-panel="events">
+    <div class="wf-page">
+      <header class="wf-page-head">
+        <div><h2>事件时间线</h2><p>查看流程产生的业务事件、AI 判定、外部查询结果与证据图片，并完成人工复核。</p></div>
+        <div class="wf-page-actions"><button id="exportEvents" class="wf-ghost">导出 CSV</button><button id="refreshEvents" class="wf-ghost">刷新</button></div>
+      </header>
+      <div class="wf-filter-card">
+        <label class="wf-field"><span>摄像头</span><select id="eventStream"></select></label>
+        <label class="wf-field"><span>状态</span><select id="eventStatus"><option value="">全部状态</option><option value="observed">已观察</option><option value="pending">待复核</option><option value="confirmed">已确认</option><option value="rejected">已排除</option></select></label>
+        <label class="wf-field wf-field-grow"><span>关键词</span><input id="eventQuery" placeholder="事件名称、类别或内容"></label>
+        <label class="wf-field"><span>开始时间</span><input id="eventFrom" type="datetime-local"></label>
+        <label class="wf-field"><span>结束时间（不含）</span><input id="eventTo" type="datetime-local"></label>
+        <div class="wf-quick-ranges" id="eventQuickRanges" aria-label="快捷时间范围">
+          <button type="button" data-range="today">今天</button>
+          <button type="button" data-range="yesterday">昨天</button>
+          <button type="button" data-range="7d">近 7 天</button>
+          <button type="button" data-range="30d">近 30 天</button>
+        </div>
+        <div class="wf-filter-actions"><button id="searchEvents" class="wf-primary">查询</button><button id="resetEventFilters" class="wf-ghost">重置</button></div>
+      </div>
+      <div id="eventStats" class="wf-stat-strip"></div>
+      <div id="eventPagingTop" class="workflow-paging"></div>
+      <div id="eventList" class="wf-event-list"></div>
+      <div id="eventPaging" class="workflow-paging"></div>
+    </div>
+  </section>
+  <section class="workflow-view" data-panel="agent">
+    <div class="wf-page wf-agent-page">
+      <div class="wf-agent-hero">
+        <span class="wf-agent-kicker">业务问数</span>
+        <h2>用一句话问清楚监控里发生了什么</h2>
+        <p>查询已落库的业务事件、计数与观测覆盖率。回答只基于真实记录，缺数据时会明确说明。</p>
+        <form id="agentForm" class="wf-agent-search">
+          <select id="agentStream" aria-label="摄像头范围"></select>
+          <input id="agentQuestion" maxlength="500" placeholder="例如：今天有没有违规事件？今天进了多少辆车？">
+          <button class="wf-primary">问一问</button>
+        </form>
+        <div class="workflow-quick-questions"><button data-question="今天有没有违规事件？">今日违规事件</button><button data-question="今天进了多少辆车？">今日车辆通行</button><button data-question="今天有哪些待复核的事件？">待复核事件</button><button data-question="近7天各摄像头发生了哪些事？">最近七日事件</button></div>
+      </div>
+      <div id="agentAnswer" class="workflow-answer wf-agent-result"></div>
+      <div class="wf-agent-extras" id="agentExtras">
+        <section class="wf-agent-samples">
+          <div class="wf-agent-section-head"><h3>可以这样问</h3><span>点击直接查询，不需要记口径</span></div>
+          <div class="wf-agent-sample-grid">
+            <button type="button" data-question="今天有没有违规事件？涉及哪些摄像头？"><strong>违规与告警</strong><span>今天有没有违规事件？涉及哪些摄像头？</span></button>
+            <button type="button" data-question="今天进了多少辆车？"><strong>车辆进出</strong><span>今天进了多少辆车？</span></button>
+            <button type="button" data-question="哪个摄像头告警最多？"><strong>摄像头排行</strong><span>哪个摄像头告警最多？</span></button>
+            <button type="button" data-question="近7天事件类型分布"><strong>事件构成</strong><span>近 7 天事件类型分布</span></button>
+          </div>
+        </section>
+        <section class="wf-agent-recent" id="agentRecent" hidden>
+          <div class="wf-agent-section-head"><h3>最近提问</h3><button type="button" class="wf-ghost" id="clearAgentRecent">清空</button></div>
+          <div class="wf-agent-recent-list" id="agentRecentList"></div>
+        </section>
+      </div>
+    </div>
+  </section>
+  <section class="workflow-view" data-panel="reports">
+    <div class="wf-page">
+      <header class="wf-page-head">
+        <div><h2>日报与周报</h2><p>按计划汇总事件、告警和计数，可选大模型生成可读摘要。报告只引用已落库事实。</p></div>
+        <div class="wf-page-actions"><button id="newReportSchedule" class="wf-primary">新建报告计划</button><button id="loadReports" class="wf-ghost">刷新</button></div>
+      </header>
+      <div id="reportSummary" class="wf-stat-strip"></div>
+      <section id="reportFormPanel" class="wf-panel" hidden>
+        <div class="wf-panel-head"><div><h3 id="reportFormTitle">新建报告计划</h3><p>日报在次日生成，周报在每周一生成。</p></div><button id="closeReportPanel" type="button" class="wf-icon-btn" aria-label="关闭">×</button></div>
+        <div class="workflow-form-grid"><label>计划名称<input id="reportName" maxlength="120" placeholder="每日监控报告"></label><label>周期<select id="reportPeriod"><option value="daily">日报</option><option value="weekly">周报</option></select></label><label>生成时间<select id="reportHour"></select></label><label>摄像头范围<select id="reportStream"></select></label><label>总结模型（可选）<select id="reportModel"></select></label></div>
+        <input id="reportScheduleId" type="hidden"><div class="workflow-actions"><button id="saveReportSchedule" class="wf-primary">保存计划</button><button id="clearReportSchedule" class="wf-ghost">重置</button></div>
+      </section>
+      <section class="wf-card wf-card-block">
+        <div class="wf-card-head"><div><h3>报告计划</h3><p>定时生成，可单独指定摄像头或覆盖全部摄像头。</p></div></div>
+        <div id="reportList" class="wf-schedule-list"></div>
+      </section>
+      <section class="wf-card wf-card-block">
+        <div class="wf-card-head"><div><h3>已生成报告</h3><p>最新 100 份。AI 摘要失败时仍保留事实数据。</p></div></div>
+        <div id="reportResults" class="wf-report-list"></div>
+      </section>
+    </div>
+  </section>
+  <section class="workflow-view" data-panel="samples">
+    <div class="wf-page">
+      <header class="wf-page-head">
+        <div><h2>训练样本</h2><p>识别结果自动转成 YOLO 标签，图片、标签和元数据按数据集写入磁盘，可直接交给标注与训练系统。</p></div>
+        <div class="wf-page-actions"><button id="loadSamples" class="wf-ghost">刷新样本</button></div>
+      </header>
+      <div class="wf-filter-card">
+        <label class="wf-field"><span>数据集</span><select id="sampleDataset"></select></label>
+        <div class="wf-filter-actions">
+          <button id="toggleDatasetPanel" class="wf-ghost">数据集管理</button>
+          <button id="materializeSamples" class="wf-ghost" hidden>补写历史样本</button>
+          <a id="downloadDataset" class="wf-download" hidden>下载数据集 ZIP</a>
+        </div>
+      </div>
+      <div id="sampleStats" class="wf-stat-strip"></div>
+      <p id="datasetPath" class="wf-dataset-path" hidden></p>
+      <section id="datasetPanel" class="wf-panel" hidden>
+        <div class="wf-panel-head"><div><h3>数据集管理</h3><p>只需要名称；检测到的类别会自动加入标签表，无需手工画框。</p></div><button id="closeDatasetPanel" type="button" class="wf-icon-btn" aria-label="关闭">×</button></div>
+        <form id="newDatasetForm" class="workflow-inline-form"><input id="newDatasetName" placeholder="新数据集名称"><input id="newDatasetLabels" placeholder="初始类别（可留空，例如 person,car）"><button class="wf-primary">新建数据集</button></form>
+        <div id="datasetList" class="wf-dataset-list"></div>
+      </section>
+      <div id="sampleList" class="workflow-sample-grid"></div>
+      <div id="samplePaging" class="workflow-paging"></div>
+      <div class="workflow-actions"><span class="wf-muted-text">磁盘目录结构：<code>images/</code> 原图、<code>labels/</code> YOLO 标签、<code>metadata/</code> 检测与业务元数据、<code>data.yaml</code> 类别表。</span></div>
+    </div>
+  </section>
+  <section class="workflow-view" data-panel="integrations">
+    <div class="wf-page">
+      <header class="wf-page-head">
+        <div><h2>数据接入</h2><p>把库存、工单等外部系统接到流程的「第三方查询」节点，并维护判定可用的知识库。</p></div>
+        <div class="wf-page-actions"><button id="newConnector" class="wf-primary">新增连接器</button><button id="newKnowledge" class="wf-ghost">新增知识条目</button></div>
+      </header>
+      <div class="wf-callout">连接器只允许只读 GET，域名必须在部署白名单内；凭据通过环境变量读取，不会写入数据库。</div>
+      <section class="wf-card wf-card-block">
+        <div class="wf-card-head"><div><h3>外部系统连接器</h3><p>用于出库单、库存、工单等业务核验。</p></div></div>
+        <div id="connectorList" class="wf-connector-grid"></div>
+      </section>
+      <section id="connectorPanel" class="wf-panel" hidden>
+        <div class="wf-panel-head"><div><h3 id="connectorFormTitle">新增连接器</h3><p>保存前请确认域名已在部署配置中授权。</p></div><button id="closeConnectorPanel" type="button" class="wf-icon-btn" aria-label="关闭">×</button></div>
+        <form id="connectorForm" class="workflow-form-grid"><input id="connectorId" type="hidden"><label>连接名称<input id="connectorName" maxlength="120" placeholder="库存系统"></label><label>只读 API 地址<input id="connectorUrl" maxlength="400" placeholder="https://inventory.example/api/orders"></label><label>密钥环境变量<input id="connectorTokenEnv" maxlength="80" placeholder="CHAOXI_WORKFLOW_TOKEN_INVENTORY"></label><label class="workflow-check"><input id="connectorEnabled" type="checkbox" checked>启用连接</label><div class="workflow-wide-field"><button class="wf-primary">保存连接器</button></div></form>
+      </section>
+      <section class="wf-card wf-card-block">
+        <div class="wf-card-head"><div><h3>知识库</h3><p>按集合分组，供知识检索节点和视觉大模型判定引用。</p></div></div>
+        <div id="knowledgeList" class="wf-knowledge-list"></div>
+      </section>
+      <section id="knowledgePanel" class="wf-panel" hidden>
+        <div class="wf-panel-head"><div><h3 id="knowledgeFormTitle">新增知识条目</h3><p>写清判断依据和处置口径，检索会按标题与正文匹配。</p></div><button id="closeKnowledgePanel" type="button" class="wf-icon-btn" aria-label="关闭">×</button></div>
+        <form id="knowledgeForm" class="workflow-form-grid"><input id="knowledgeId" type="hidden"><label>知识库集合<input id="knowledgeCollection" maxlength="100" placeholder="仓库作业规范"></label><label>标题<input id="knowledgeTitle" maxlength="160" placeholder="出库单核验规则"></label><label class="workflow-wide-field">内容<textarea id="knowledgeText" rows="6" maxlength="50000" placeholder="描述业务规则、判定条件和处理方式"></textarea></label><div class="workflow-wide-field"><button class="wf-primary">保存知识条目</button></div></form>
+      </section>
+    </div>
+  </section>
+  <div id="workflowToast" class="workflow-toast" role="status" hidden></div>
+  <div id="editorHelpModal" class="workflow-modal-overlay" hidden>
+    <div class="workflow-modal" role="dialog" aria-modal="true" aria-labelledby="editorHelpTitle">
+      <header class="workflow-modal-head">
+        <div><h3 id="editorHelpTitle">画布怎么用</h3><p>一条流程就是一路摄像头的一套判断逻辑；发布后再到「AI 布控」绑定摄像头。</p></div>
+        <button id="editorHelpClose" type="button" aria-label="关闭使用说明">×</button>
+      </header>
+      <div class="workflow-modal-body wf-help-body">
+        <section><h4>1. 数据怎么流</h4><p>节点之间传同一份数据包：<code>objects</code> 检测框、<code>fact</code> 区域/越线事实、<code>vision</code> 大模型结果、<code>count</code> 计数、<code>event</code> 事件。下游节点用「输入映射」或 <code>{{vision.fields.box_code}}</code> 这样的模板取字段，不需要提前固定字段类型。</p></section>
+        <section><h4>2. 视频输入、帧率与区域</h4><p>「视频输入」节点只代表这一路摄像头，本身不设置帧率；<b>生产识别频率只有「AI 布控」一个入口</b>，按每条布控单独设置「每 X 秒 N 帧」。调试帧率和短视频演练帧率只用于模拟；「定时触发」的间隔是触发周期，不是识别帧率；旧版「布控管理」的检测频率只服务旧算法管线，不会覆盖工作流布控。画布上只填区域槽位名（例如 <code>gate</code>），真实区域和方向线也要到「AI 布控」里打开摄像头画面手绘。<b>同一槽位可以画多个区域或警戒线</b>，每个区域独立判定；<b>没画的槽位不会阻止保存</b>，对应节点会在这条布控里自动跳过，布控卡片会提示「待补区域」。区域判定发生在 YOLO 检测和跟踪之后，不会裁剪检测输入；要省算力请把「画面变化」放在 YOLO 之前。</p></section>
+        <section><h4>3. 小模型 + 大模型 + 后处理</h4><p>推荐顺序：检测 → 过滤/跟踪 → 区域或越线 → 条件/知识库/第三方查询 → 大模型复核 → 入库/计数/告警/通知/采样。每个环节都是独立节点，可以自由拆开、并联或分支。</p></section>
+        <section><h4>4. 调试与字段发现</h4><p>点「测试」后可以上传图片，或直接抓取摄像头当前画面。支持全流程运行、运行到选中节点、查看每个节点的输入输出和耗时。视觉大模型没配置字段时，打开「自动探索」会先让模型给出建议字段和场景，再一键导入节点。</p></section>
+        <section><h4>5. 端口与分支</h4><p>鼠标停在圆点上可以看到端口名。一条线只传该端口的数据：例如「画面变化」的 <code>changed</code> 和 <code>still</code> 是两条不同分支。普通节点只有一个输入，多条分支要汇合时接「汇合」节点。</p></section>
+        <section id="helpDualTrigger"><h4>6. 事件触发 + 定时触发</h4><p>同一路摄像头可以同时挂两个独立触发入口：一条「视频输入 → YOLO 检测 → 目标出现触发 → 视觉大模型复核 → 告警」由识别事件触发；另一条「定时触发 → 视觉大模型巡检 → 入库/通知」由时间触发，定时触发可以直接从视频输入接出，也可以不接上游独立作为入口。定时触发使用这条布控摄像头的当前画面，支持固定间隔和每天固定时刻（<code>08:00,12:30,18:00</code>，按服务器本地时间；计划时刻后 10 分钟内到达的画面会补触发一次，超过 10 分钟不补发）。两条链互不影响；需要合并结果时再接「分支汇合」节点。调试时如果还没到计划时刻，可勾选「强制定时」立即执行定时分支；该开关只影响本次调试，不会改动线上定时状态。</p></section>
+        <section><h4>7. 保存、发布与生效</h4><p><b>保存</b>只改草稿；<b>发布</b>生成不可变版本。每条布控在创建时固定一个版本，<b>发布新版本不会自动改变已布控摄像头</b>。升级方式有两种：在「AI 布控」页对单条布控点「升级」，或在画布页顶部横幅「立即部署」把最新版本推给该流程的全部布控。新版本新增的槽位如果还没画，升级会照常完成并列出待补区域；区域绘制无效时才阻止升级。不同摄像头的区域位置不同，可以在一路摄像头上画好后，用布控卡片的「复制区域」再按单条布控微调。</p></section>
+      </div>
+      <footer class="workflow-modal-foot"><span class="workflow-hint">快捷键：Ctrl+S 保存 · F 适应画布 · Delete 删除选中节点 · 调试面板内 Ctrl+Enter 全流程 · Shift+Ctrl+Enter 到选中节点</span><div class="workflow-modal-actions"><button id="editorHelpDone" type="button" class="wf-cta">知道了</button></div></footer>
+    </div>
+  </div>
+  <div id="bindingModal" class="workflow-geometry-overlay" aria-hidden="true">
+    <div class="workflow-geometry-dialog wf-binding-dialog" role="dialog" aria-modal="true" aria-labelledby="bindingFormTitle">
+      <header class="workflow-geometry-head">
+        <div><h2 id="bindingFormTitle">新建布控</h2><p id="bindingFormHint">一个摄像头可以绑定多条流程，每条布控独立设置区域和采样帧率。</p></div>
+        <button id="bindingModalClose" type="button" aria-label="关闭布控编辑">×</button>
+      </header>
+      <div class="wf-binding-body">
+        <section class="wf-binding-view">
+          <div class="wf-binding-camera-bar">
+            <label>摄像头<select id="bindingCamera"></select></label>
+            <button id="bindingCameraRefresh" type="button" title="重新连接当前摄像头">刷新画面</button>
+            <span id="bindingCameraState" class="wf-binding-camera-state" role="status"></span>
+          </div>
+          <div id="bindingSlotTabs" class="wf-slot-tabs" role="tablist" aria-label="区域槽位"></div>
+          <div id="geometryStage" class="workflow-geometry-stage">
+            <div id="geometryPlayer"></div>
+            <canvas id="geometryCanvas"></canvas>
+            <div id="geometryPlaceholder" class="workflow-geometry-placeholder">正在连接摄像头…</div>
+          </div>
+          <div class="workflow-geometry-tools wf-binding-draw-tools">
+            <button id="geometryModeRect" type="button">矩形</button>
+            <button id="geometryModePolygon" type="button">多边形</button>
+            <button id="geometryModeLine" type="button">方向线</button>
+            <span class="workflow-geometry-sep"></span>
+            <button id="geometryUndo" type="button">撤销</button>
+            <button id="geometryClear" type="button">清除</button>
+            <button id="geometryFinish" type="button">完成图形</button>
+            <span id="geometryPoints" class="workflow-geometry-points"></span>
+          </div>
+          <footer class="workflow-geometry-foot wf-binding-view-foot">
+            <span id="geometryMessage" class="workflow-hint">选择右侧槽位后，直接在画面上绘制。</span>
+            <span class="workflow-geometry-actions"><button id="geometrySave" type="button" class="wf-primary">保存当前图形</button></span>
+          </footer>
+        </section>
+        <aside class="wf-binding-config">
+          <div class="wf-binding-fields">
+            <label>业务流程<select id="bindingWorkflow"></select></label>
+            <label>绑定版本<select id="bindingVersion"></select></label>
+            <label>布控名称<input id="bindingName" maxlength="120" placeholder="例如：东门入侵检测"></label>
+            <label class="wf-rate-field">采样频率
+              <span class="wf-rate-inputs">每 <input id="bindingFpsSeconds" type="number" min="0.2" max="60" step="0.1" value="2" aria-label="采样间隔秒数"> 秒 <input id="bindingFpsFrames" type="number" min="1" max="720" step="1" value="1" aria-label="采样帧数"> 帧</span>
+              <small id="bindingFpsHint" class="wf-rate-hint">≈ 0.5 帧/秒</small>
+              <input id="bindingFps" type="hidden" value="0.5">
+            </label>
+            <p class="workflow-hint">生产识别频率只在这里设置；调试和演练帧率仅用于模拟。</p>
+            <div class="wf-channel-field">
+              <div class="wf-channel-head"><span>告警渠道</span><small>按摄像头保存，所有流程共用</small></div>
+              <div id="bindingChannels" class="wf-channel-checks"></div>
+              <p class="workflow-hint">未选择时沿用「通知设置」里的全部摄像头/分组渠道。</p>
+            </div>
+            <label class="workflow-check"><input id="bindingEnabled" type="checkbox" checked>启用流程</label>
+          </div>
+          <p id="bindingVersionHint" class="workflow-hint">布控创建后固定使用所选版本；之后发布新版本不会自动影响这条布控，需要手动升级。</p>
+          <div class="workflow-geometry-panel">
+            <div class="workflow-geometry-panel-head"><h3>区域与方向线</h3><span id="bindingGeometryHint">选择已发布版本后显示需要绘制的槽位。</span></div>
+            <p class="workflow-hint">判定顺序：YOLO 先识别目标，再由对应判定节点使用你为当前摄像头画的区域/方向线判断是否命中。区域属于布控，同一个流程挂到不同摄像头可以画在不同位置。</p>
+            <div id="bindingSlots" class="workflow-geometry-slots"><p class="workflow-hint">暂无需要绘制的区域或方向线。</p></div>
+            <details class="workflow-geometry-json"><summary>查看几何数据</summary><pre id="bindingGeometry">{}</pre></details>
+          </div>
+          <div class="workflow-geometry-panel">
+            <div class="workflow-geometry-panel-head"><h3>这条布控的参数</h3><span id="bindingOverrideHint">选择已发布版本后，这里会列出这条布控可以单独调整的参数。</span></div>
+            <div id="bindingOverrides" class="wf-override-list"></div>
+          </div>
+        </aside>
+      </div>
+      <footer class="workflow-geometry-foot wf-binding-modal-foot">
+        <span class="workflow-hint">保存后会热更新这路摄像头，不影响其他布控。</span>
+        <span class="workflow-geometry-actions"><button id="clearBinding" type="button">取消</button><button id="saveBinding" type="button" class="wf-cta">保存布控</button></span>
+      </footer>
+    </div>
+  </div>
+  <div id="eventDetailModal" class="workflow-modal-overlay" hidden>
+    <div class="workflow-modal wf-event-detail-modal" role="dialog" aria-modal="true" aria-labelledby="eventDetailTitle">
+      <header class="workflow-modal-head">
+        <div><h3 id="eventDetailTitle">事件详情</h3><p id="eventDetailSubtitle"></p></div>
+        <button id="eventDetailClose" type="button" aria-label="关闭事件详情">×</button>
+      </header>
+      <div class="workflow-modal-body wf-event-detail-body">
+        <figure id="eventDetailFigure" class="wf-event-detail-figure" hidden>
+          <img id="eventDetailImage" alt="事件证据">
+          <figcaption id="eventDetailImageToggle" class="wf-image-toggle" hidden>
+            <button type="button" data-view="original">原图</button>
+            <button type="button" data-view="annotated" class="is-active">识别图</button>
+          </figcaption>
+        </figure>
+        <div id="eventDetailBadges" class="wf-event-badges"></div>
+        <p id="eventDetailSummary" class="wf-event-detail-summary"></p>
+        <div id="eventDetailFacts" class="wf-event-facts"></div>
+        <dl id="eventDetailMeta" class="wf-event-detail-meta"></dl>
+        <div id="eventDetailActions" class="workflow-actions"></div>
+        <div id="eventDetailRaw"></div>
+      </div>
+    </div>
+  </div>
+  <div id="eventImageModal" class="workflow-image-overlay" hidden>
+    <div class="workflow-image-dialog" role="dialog" aria-modal="true" aria-label="事件证据大图">
+      <header class="workflow-image-head">
+        <div><strong>事件证据</strong><span id="eventImageCaption"></span></div>
+        <div id="eventImageModalToggle" class="wf-image-toggle">
+          <button type="button" data-view="original">原图</button>
+          <button type="button" data-view="annotated" class="is-active">识别图</button>
+        </div>
+        <button id="eventImageClose" type="button" aria-label="关闭大图">×</button>
+      </header>
+      <img id="eventImageModalImg" alt="事件证据大图">
+    </div>
+  </div>
+</main>
+<script src="{% static 'lib/drawflow/drawflow.min.js' %}?v=0.0.60" defer></script>
+<script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}" defer></script>
+<script src="{% static 'lib/js/workflows.js' %}?v=20261127-58" defer></script>
+{% endblock %}

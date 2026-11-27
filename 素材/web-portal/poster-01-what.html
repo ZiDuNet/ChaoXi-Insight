@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-01 这是什么 · vibecam 内部理解系列</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/poster.css">
+</head>
+<body class="poster-page">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters" aria-current="page">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">P-01 / 05</span>
+    </nav>
+  </div>
+</header>
+
+<main class="poster-stage">
+  <nav class="poster-nav" aria-label="海报导航">
+    <a href="index.html">← 返回门户</a>
+    <a href="poster-02-three-layers.html">下一张：贵的事少做 →</a>
+    <span class="pn-pos">01 / 05</span>
+  </nav>
+
+  <article class="sheet sheet--concrete" aria-label="海报一：这是什么">
+    <div class="sheet-spine">VIBECAM · 内部理解系列 · P-01</div>
+    <div class="sheet-body">
+
+      <div class="sheet-head">
+        <span class="sheet-id">P-01</span>
+        <span>这是什么</span>
+        <span class="head-spacer"></span>
+        <span>2026-11-19 · v1</span>
+      </div>
+
+      <h1 class="sheet-claim">监控室里<br>不用再坐人</h1>
+
+      <p class="sheet-sub">一台桌面大小的机器，接上摄像头，替人 7×24 看完全部画面。发现隐患先自己审一遍，确认了才报警，人只处理确认过的事。</p>
+
+      <div class="sheet-content">
+
+        <div class="wall-cap" aria-hidden="true">
+          <span>画面墙（示意，非现场截图）</span>
+          <span>16 路 · 1080p · 每 5 秒抽 1 帧</span>
+        </div>
+
+        <div class="camwall" aria-hidden="true">
+          <div class="cam"><span class="cam-id">CAM 01 通道</span><span class="cam-ts">14:22:07</span></div>
+          <div class="cam cam--hit"><span class="cam-id">CAM 02 基坑</span><span class="cam-ts">14:22:07</span><span class="cam-tag">坑边堆载 · PIT-004 · L2</span></div>
+          <div class="cam"><span class="cam-id">CAM 03 塔吊</span><span class="cam-ts">14:22:08</span></div>
+          <div class="cam"><span class="cam-id">CAM 04 架体</span><span class="cam-ts">14:22:08</span></div>
+          <div class="cam"><span class="cam-id">CAM 05 材料区</span><span class="cam-ts">14:22:09</span></div>
+          <div class="cam"><span class="cam-id">CAM 06 洞口</span><span class="cam-ts">14:22:09</span></div>
+          <div class="cam"><span class="cam-id">CAM 07 配电</span><span class="cam-ts">14:22:10</span></div>
+          <div class="cam"><span class="cam-id">CAM 08 出入口</span><span class="cam-ts">14:22:10</span></div>
+        </div>
+
+        <div class="lede-stack">
+          <p class="sheet-lede"><b>先找可疑：</b>每路每 5 秒抽一帧，20 个多标签模型覆盖全部 137 项检测，不是 137 个模型。</p>
+          <p class="sheet-lede"><b>再确认真不真：</b>命中后进研判，跟本机位基线、跟人工标注、跟同期画面比。结论只有三种：确认、降级、驳回。</p>
+          <p class="sheet-lede"><b>确认了才报警：</b>告警写明违反哪一条规范、可能导致什么后果、怎么整改，并附现场帧。</p>
+        </div>
+
+        <div class="report">
+          <div class="report-head">
+            <span class="report-time">14:22:07</span>
+            <span>CAM 02 基坑 · 俯视基坑全景</span>
+            <span class="report-lv">L2 告警</span>
+            <span class="report-item">PIT-004 坑边 2m 内堆载或车辆占压</span>
+          </div>
+          <div class="report-body">
+            <div>
+              <h4>依据（图集 · 01 分册 4.4 坑边荷载）</h4>
+              <p class="report-text">“坑边荷载超过设计允许要求。”<span class="report-clause">JGJ 311-2013 第 11.2.2 条</span></p>
+            </div>
+            <div>
+              <h4>建议整改</h4>
+              <p class="report-text">清除坑边 2m 内堆载与车辆，按方案核定坑边允许荷载并挂牌。</p>
+            </div>
+          </div>
+          <div class="report-foot">
+            <span>已生成标注任务，待人工校验</span>
+            <span>依据条目 JC-KBHL-01（atlas 域）</span>
+          </div>
+          <div class="stamp"><b>依据广东省图集</b>13 分册 · 753 条</div>
+        </div>
+
+        <div class="fact-band">
+          <div class="fact"><span class="fact-num">137</span><span class="fact-label">个检测项，分 17 组<br>压进 20 个多标签模型</span></div>
+          <div class="fact"><span class="fact-num">24</span><span class="fact-label">项开箱即启用<br>全部纯视觉可判</span></div>
+          <div class="fact"><span class="fact-num">0</span><span class="fact-label">云端依赖<br>推理与样本都留在本机</span></div>
+        </div>
+
+      </div>
+
+      <div class="sheet-foot">
+        <span>出处 docs/SPEC.md §1、§3　·　registry/hazard-items.yaml　·　registry/knowledge/vol-01.yaml</span>
+        <span class="foot-spacer"></span>
+        <span class="foot-id">P-01 / 05</span>
+      </div>
+
+    </div>
+  </article>
+
+  <p class="poster-caption"><b>一句话：</b>它不是“摄像头加 AI 报警”，而是一个能自己先审一遍的值班员。看清这一点，后面四张才连得起来。</p>
+</main>
+
+<script>
+  // 裸图模式：只在导出 PNG 时用，?bare=1 去掉站点头栏与页脚说明
+  if (location.search.includes("bare")) document.documentElement.classList.add("bare");
+</script>
+
+</body>
+</html>

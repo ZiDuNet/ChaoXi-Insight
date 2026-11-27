@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>术语对照 · vibecam 内部理解门户</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/portal.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters">五张海报</a>
+      <a href="glossary.html" aria-current="page">术语对照</a>
+      <span class="nav-group">内部版 · v1</span>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <header class="page-head">
+    <h1 class="page-claim">术语对照</h1>
+    <p class="page-lede">同一个东西，文档里、代码里、跟客户讲，常常三个说法。这一页统一口径；“别说成”是最容易被带偏的说法。</p>
+  </header>
+
+  <section class="wrap section" style="border-top:1px solid var(--rule)">
+    <dl class="terms">
+
+      <div class="term">
+        <dt><span class="t-id">HAZARD-ITEM</span>检测项</dt>
+        <dd>视觉上可判的一类隐患，注册表里的一行。它同时是：监控业务开关、标注标签、模型输出头。<br>共 137 项，分 17 组。
+          <span class="t-wrong">“隐患类别”——类别是图集里的，检测项是我们能看的。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">KNOWLEDGE ENTRY</span>知识条目</dt>
+        <dd>图集里的具体一条隐患：隐患照片、违反的条文、可能导致的危害、整改措施。告警命中的检测项经 source 字段解析到具体条目，报告才能写出“违反哪条”。<br>已入库 753 条，68 个类别。
+          <span class="t-wrong">“检测项”——一条检测项可对应多条知识条目（1:N）。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">ATLAS</span>图集域</dt>
+        <dd>《广东省建筑施工安全生产隐患识别图集》13 分册，只读、版本锁定。引用口径必须写清“依据图集第 X 册第 X 条”。
+          <span class="t-wrong">“我们的知识库”——那是 atlas + site 两域。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">SITE</span>现场域</dt>
+        <dd>从现场研判结论里长出来的补充条目，可增删，但必须人工审核、记录审核人与生效期。告警报告里必须与 atlas 分开标注。
+          <span class="t-wrong">“图集更新”——图集不能改，改的是 site。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">L1</span>标注层</dt>
+        <dd>离线批处理，最贵、最少跑。用 locateAnything 定位候选框、多个视觉模型交叉判定、人工校验，产出 bbox 级训练集。<br>它是整条训练飞轮的卡点：YOLO 要 bbox，图像级标签训不出来。
+          <span class="t-wrong">“人工标注”——人只做校验，定位与预标注是模型做的。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">L2</span>感知层</dt>
+        <dd>在线推理，最便宜、跑得最凶。每路按策略取帧，YOLO 20 个模型组出 bbox + 类别 + 分数。命中只入队，<b>不许直接推送</b>。
+          <span class="t-wrong">“AI 检测”——它只负责找可疑，不负责下结论。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">L3</span>研判层</dt>
+        <dd>事件驱动。用四种校验策略 + 图集正确示例做视觉对照，给出确认 / 降级 / 驳回。结论回流成训练真值。
+          <span class="t-wrong">“AI 复检”——它是产品的核心差异点，不是可选步骤。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">VERIFY</span>校验策略</dt>
+        <dd>四个取值：不校验 / 和稳定情况对比（baseline）/ 和标注情况对比（labeled）/ 和同期对比（concurrent）。是检测项上的字段，可多选；L3 项必须至少含 labeled。
+          <span class="t-wrong">“人工复核”——策略是配置，人只在争议时介入。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">LOCATABILITY</span>可定位性 A/B/C</dt>
+        <dd>A：隐患附着在物体上，能直接落成 bbox；B：要先框参照物或标 ROI，机位不对就不可判；C：判定对象不在画面上，不进 L2。<br>当前 A 68 / B 45 / C 1，即 L2 承接 113 项。
+          <span class="t-wrong">“精度”——这说的是机位与标注方式，不是模型准确率。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">MODEL GROUP</span>共享模型组</dt>
+        <dd>同一组检测项由一个多标签模型一次输出。137 项压进 20 个模型组，这是算力预算与硬件档位的真实口径。
+          <span class="t-wrong">“137 个模型”——按项建模型，算力和维护都扛不住。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">CHECKUP</span>机位体检</dt>
+        <dd>装机后按 camera_req 与实际画面（视场、目标像素、ROI 可达性）判断该机位能启用哪些检测项，输出“可启用 / 需调机位 / 不可判”三栏结论。
+          <span class="t-wrong">“摄像头调试”——它产出的是能力清单，不是画面调优。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">PACK</span>能力包</dt>
+        <dd>产品的交付单元：检测项清单 + 模型权重 + 知识条目 + 场景预设 + 依赖与许可声明，带签名与版本，可离线导入、可回滚。
+          <span class="t-wrong">“模型文件”——包是产品化的容器，权重只是其中一项。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">SCENE</span>场景预设</dt>
+        <dd>按摄像头分组定义“这一路跑哪些检测项”。默认开启的 24 项是按预设生效的，不是全局全开。当前 7 个预设（通道 / 作业面 / 基坑 / 塔吊 / 架体 / 临边洞口 / 配电）。
+          <span class="t-wrong">“全局开关”——全局全开等于每路空转 24 项并放大误报。</span>
+        </dd>
+      </div>
+
+      <div class="term">
+        <dt><span class="t-id">EVIDENCE</span>样本状态</dt>
+        <dd>hazard / correct / clean / blurry / offline。画面脏（blurry、offline）时不携带任何标签；图集样板照与现场帧必须用 source_domain 区分，混训会掉点。
+          <span class="t-wrong">“负样本”——correct 与 clean 不是一回事，要分开训。</span>
+        </dd>
+      </div>
+
+    </dl>
+  </section>
+
+  <footer class="wrap foot">
+    <div class="foot-in">
+      <span>术语与字段定义以 <code>registry/hazard-items.yaml</code> 与 <code>docs/SPEC.md</code> 为准</span>
+      <span><a href="index.html">← 回到门户</a></span>
+    </div>
+  </footer>
+
+</main>
+
+</body>
+</html>

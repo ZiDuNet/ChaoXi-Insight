@@ -1,0 +1,455 @@
+﻿{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}视频播放 - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_stream %}active{% endblock %}
+{% block page_title %}视频播放{% endblock %}
+
+{% block extra_head %}
+<style>
+.player-watermark {
+    position:absolute; right:14px; bottom:14px; z-index:9;
+    padding:4px 10px; border-radius:6px;
+    background:rgba(0,0,0,.32); color:rgba(255,255,255,.82);
+    font-size:12px; letter-spacing:.5px; pointer-events:none;
+    text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+body[data-video-scale="stretch"] #video_player video { object-fit: fill !important; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-left">
+        <div>
+            <div class="page-head-title">视频播放</div>
+            <div class="page-head-sub" id="streamSubTitle">加载中...</div>
+        </div>
+    </div>
+    <div class="page-head-right">
+        {% if stream_json %}
+        <button class="btn" onclick="openAiPreview()">AI 实时预览</button>
+        {% endif %}
+        <a href="/stream/index" class="btn">← 返回列表</a>
+    </div>
+</div>
+
+<div style="display:grid;grid-template-columns:1fr 320px;gap:16px" class="resp-player">
+    <!-- 播放器 -->
+    <div>
+        <div class="player-wrap" id="playerWrap">
+            <div id="video_player" style="width:100%;height:100%;background:#000;min-height:400px"></div>
+            <div class="player-overlay" id="playerOverlay">
+                <div style="font-size:32px">▶</div>
+                <div>正在加载视频流...</div>
+            </div>
+            {% if settings.player_watermark %}
+            <div class="player-watermark" id="playerWatermark">{{ settings.player_watermark|escape }}</div>
+            {% endif %}
+        </div>
+        <!-- 播放器信息条 -->
+        <div class="player-info-bar">
+            <div style="display:flex;gap:16px;align-items:center;flex-wrap:wrap">
+                <span style="font-size:13px;color:var(--c-text-secondary)">
+                    状态: <span id="infoStatus" style="font-weight:600">--</span>
+                </span>
+                <span style="font-size:13px;color:var(--c-text-secondary)">
+                    编码: <span id="infoCodec" style="font-weight:600">--</span>
+                </span>
+                <span style="font-size:13px;color:var(--c-text-secondary)">
+                    分辨率: <span id="infoResolution" style="font-weight:600">--</span>
+                </span>
+                <span style="font-size:13px;color:var(--c-text-secondary)">
+                    在线时长: <span id="infoAlive" style="font-weight:600">--</span>
+                </span>
+                <span style="font-size:13px;color:var(--c-text-secondary)">
+                    观看人数: <span id="infoReaders" style="font-weight:600">--</span>
+                </span>
+            </div>
+            <div style="display:flex;gap:8px">
+                <button class="btn btn-sm" onclick="stopPlay()">停止</button>
+                <button class="btn btn-sm btn-primary" onclick="startPlay()">播放</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 侧边栏 -->
+    <div class="player-side" style="display:flex;flex-direction:column;gap:16px">
+        <!-- 分发地址 -->
+        <div class="card">
+            <div class="card-header"><span class="card-title">分发地址</span></div>
+            <div class="card-body">
+                <div class="url-list" id="urlList">
+                    <div style="text-align:center;color:var(--c-text-tertiary);font-size:13px;padding:20px 0">加载中...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PTZ 控制（仅 GB28181 显示） -->
+        <div class="card" id="ptzCard" style="display:none">
+            <div class="card-header"><span class="card-title">云台控制</span></div>
+            <div class="card-body">
+                <div class="ptz-pad">
+                    <div class="ptz-btn" onclick="ptzControl(2)">↖</div>
+                    <div class="ptz-btn" onclick="ptzControl(1)">↑</div>
+                    <div class="ptz-btn" onclick="ptzControl(3)">↗</div>
+                    <div class="ptz-btn" onclick="ptzControl(4)">←</div>
+                    <div class="ptz-btn ptz-center" onclick="ptzControl(9)">●</div>
+                    <div class="ptz-btn" onclick="ptzControl(6)">→</div>
+                    <div class="ptz-btn" onclick="ptzControl(7)">↙</div>
+                    <div class="ptz-btn" onclick="ptzControl(5)">↓</div>
+                    <div class="ptz-btn" onclick="ptzControl(8)">↘</div>
+                </div>
+                <div style="display:flex;justify-content:center;gap:8px;margin-top:14px">
+                    <button class="btn btn-sm" onclick="ptzControl(10)">调焦+</button>
+                    <button class="btn btn-sm" onclick="ptzControl(11)">调焦-</button>
+                </div>
+                <div style="display:flex;justify-content:center;gap:8px;margin-top:6px">
+                    <button class="btn btn-sm" onclick="ptzControl(12)">聚焦+</button>
+                    <button class="btn btn-sm" onclick="ptzControl(13)">聚焦-</button>
+                </div>
+                <div style="display:flex;justify-content:center;gap:8px;margin-top:6px">
+                    <button class="btn btn-sm" onclick="ptzControl(14)">光圈+</button>
+                    <button class="btn btn-sm" onclick="ptzControl(15)">光圈-</button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}"></script>
+<script>
+var streamInfo = {{ stream_json|safe|default:"{}" }};
+var ePlayer = null;
+var playerWatchdog = null;
+var playerWatermark = '{{ settings.player_watermark|default:""|escapejs }}';
+var defaultProtocol = '{{ settings.default_protocol|default:"auto" }}';
+var videoScale = '{{ settings.video_scale|default:"contain" }}';
+
+function appendWatermark() {
+    if (!playerWatermark) return;
+    var wrap = document.getElementById('playerWrap');
+    if (!wrap || document.getElementById('playerWatermark')) return;
+    var mark = document.createElement('div');
+    mark.className = 'player-watermark';
+    mark.id = 'playerWatermark';
+    mark.textContent = playerWatermark;
+    wrap.appendChild(mark);
+}
+
+function createPlayer() {
+    var container = document.getElementById('video_player');
+    if (playerWatchdog) { playerWatchdog.stop(); playerWatchdog = null; }
+    ePlayer = new EasyPlayerPro({
+        container: container,
+        videoBuffer: 0.2,
+        decoder: '/static/lib/easyPlayer/js/decoder-pro.js',
+        isResize: true,
+        loadingText: '加载中',
+        debug: false,
+        useMSE: true,
+        // WebCodecs 渲染在部分 GPU/驱动上会出现半帧错位，改用 MSE 原生 <video> 渲染更稳定
+        useWCS: false,
+        hasAudio: true,
+        isNotMute: false,
+        showBandwidth: true,
+        operateBtns: {
+            fullscreen: true,
+            screenshot: true,
+            play: true,
+            audio: true,
+            ptz: false
+        },
+        timeout: 30,
+        loadingTimeout: 30,
+        heartTimeout: 30,
+        loadingTimeoutReplay: false,
+        heartTimeoutReplay: false,
+        widthOrHeightChangeReplay: false,
+        replayShowLoadingIcon: false,
+        forceNoOffscreen: true
+    });
+    if (window.PlayerWatchdog && container) {
+        playerWatchdog = window.PlayerWatchdog.attach(container, function () {
+            if (!streamInfo || streamInfo.is_online != 1) return;
+            if (ePlayer) {
+                try { ePlayer.destroy(); } catch (e) {}
+                ePlayer = null;
+            }
+            showPlayerOverlay('◌', '画面卡住，正在自动恢复…');
+            setTimeout(function () {
+                if (streamInfo && streamInfo.is_online == 1) startPlay();
+            }, 500);
+        }, { stallMs: 12000, graceMs: 15000, interval: 1000 });
+    }
+}
+
+// ---- 首帧揭幕：容器比例自适应 + 首帧画出前保持纯黑遮罩 ----
+var revealToken = 0, revealTimer = null;
+
+function applyPlayerAspect(width, height) {
+    var wrap = document.getElementById('playerWrap');
+    if (!wrap || !width || !height) return;
+    if (videoScale === 'stretch') {
+        if (wrap.dataset.ratio !== '16 / 9') {
+            wrap.dataset.ratio = '16 / 9';
+            wrap.style.aspectRatio = '16 / 9';
+        }
+        return;
+    }
+    var ratio = width + ' / ' + height;
+    if (wrap.dataset.ratio !== ratio) {
+        wrap.dataset.ratio = ratio;
+        wrap.style.aspectRatio = ratio;
+    }
+}
+
+function showPlayerOverlay(icon, text) {
+    var overlay = document.getElementById('playerOverlay');
+    if (!overlay) return;
+    overlay.innerHTML = '<div style="font-size:32px">' + icon + '</div><div>' + text + '</div>';
+    overlay.style.display = 'flex';
+    overlay.style.opacity = '1';
+}
+
+function hidePlayerOverlay(token) {
+    var overlay = document.getElementById('playerOverlay');
+    if (!overlay || token !== revealToken) return;
+    overlay.style.opacity = '0';
+    setTimeout(function() {
+        if (token !== revealToken) return;
+        overlay.style.display = 'none';
+    }, 230);
+}
+
+// 等到 video 真正有可播放帧（连续两次满足），再淡出遮罩，避免半帧/拉伸帧一闪而过
+function waitFirstFrame() {
+    var token = ++revealToken;
+    var hits = 0, startAt = Date.now();
+    if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
+    revealTimer = setInterval(function() {
+        if (token !== revealToken) { clearInterval(revealTimer); revealTimer = null; return; }
+        var v = document.querySelector('#video_player video');
+        var ok = !!(v && v.videoWidth > 0 && v.readyState >= 3 && !v.paused && v.currentTime > 0);
+        hits = ok ? hits + 1 : 0;
+        if (hits >= 2) {
+            clearInterval(revealTimer); revealTimer = null;
+            requestAnimationFrame(function() {
+                requestAnimationFrame(function() { hidePlayerOverlay(token); });
+            });
+        } else if (Date.now() - startAt > 15000) {
+            // 超时兜底：避免遮罩永久挡住画面
+            clearInterval(revealTimer); revealTimer = null;
+            hidePlayerOverlay(token);
+        }
+    }, 120);
+}
+
+function initPlayer() {
+    var s = streamInfo;
+    if (!s || !s.app || !s.name) {
+        showPlayerOverlay('✕', '视频流信息无效');
+        return;
+    }
+
+    document.getElementById('streamSubTitle').textContent =
+        '编号: ' + (s.code || '--') + ' · 协议: ' + getPullStreamTypeName(s.pull_stream_type);
+
+    // 更新信息
+    if (s.is_online == 1) {
+        document.getElementById('infoStatus').innerHTML = '<span style="color:var(--c-success)">在线</span>';
+    } else {
+        document.getElementById('infoStatus').innerHTML = '<span style="color:var(--c-text-tertiary)">离线</span>';
+    }
+    document.getElementById('infoCodec').textContent = s.video_codec_name || '--';
+    document.getElementById('infoResolution').textContent = (s.video_width || 0) + 'x' + (s.video_height || 0);
+    document.getElementById('infoAlive').textContent = formatTime(s.aliveSecond || 0);
+    document.getElementById('infoReaders').textContent = s.totalReaderCount || 0;
+
+    // 渲染地址列表
+    renderUrlList(s);
+
+    // GB28181 显示 PTZ
+    if (s.pull_stream_type == 21 && s.code) {
+        document.getElementById('ptzCard').style.display = 'block';
+    }
+
+    // 容器比例先按码流分辨率就位，避免首帧被拉伸
+    applyPlayerAspect(s.video_width, s.video_height);
+
+    // 自动播放
+    if (s.is_online == 1) {
+        startPlay();
+    } else {
+        showPlayerOverlay('○', '视频流离线');
+    }
+}
+
+function openAiPreview() {
+    if (streamInfo && streamInfo.code) {
+        Api.get('/stream/openStreamByAppAndName', {app: streamInfo.app, name: streamInfo.name}).then(function(res) {
+            var streamId = res && res.code === 1000 && res.data ? res.data.id : 0;
+            window.location.href = '/stream/live' + (streamId ? ('?stream_id=' + encodeURIComponent(streamId)) : '');
+        }).catch(function() {
+            window.location.href = '/stream/live';
+        });
+    } else {
+        window.location.href = '/stream/live';
+    }
+}
+
+function renderUrlList(s) {
+    var urls = [
+        { label: 'RTSP', value: s.rtspUrl },
+        { label: 'RTMP', value: s.rtmpUrl },
+        { label: 'HTTP-FLV', value: s.httpFlvUrl },
+        { label: 'WS-FLV', value: s.wsFlvUrl },
+        { label: 'HTTP-fMP4', value: s.httpMp4Url },
+        { label: 'WS-fMP4', value: s.wsMp4Url }
+    ];
+
+    var html = '';
+    urls.forEach(function(u) {
+        if (u.value) {
+            html += '<div class="url-item">' +
+                '<span class="url-label">' + u.label + '</span>' +
+                '<span class="url-value" title="' + escapeHtml(u.value) + '">' + escapeHtml(u.value) + '</span>' +
+                '<span class="url-copy" onclick="copyToClipboard(\'' + escapeHtml(u.value).replace(/'/g, "\\'") + '\')">复制</span>' +
+                '</div>';
+        }
+    });
+    document.getElementById('urlList').innerHTML = html || '<div style="text-align:center;color:var(--c-text-tertiary);font-size:13px;padding:20px 0">暂无地址</div>';
+}
+
+function startPlay() {
+    var s = streamInfo;
+    var protocolUrls = {
+        ws_mp4: s.wsMp4Url, http_mp4: s.httpMp4Url,
+        ws_flv: s.wsFlvUrl, http_flv: s.httpFlvUrl
+    };
+    var playUrl = protocolUrls[defaultProtocol] || s.wsMp4Url || s.httpMp4Url || s.wsFlvUrl || s.httpFlvUrl;
+    if (!playUrl) {
+        showPlayerOverlay('✕', '无可用播放地址');
+        return;
+    }
+
+    applyPlayerAspect(s.video_width, s.video_height);
+    showPlayerOverlay('▶', '正在加载视频流...');
+
+    function doPlay() {
+        createPlayer();
+        ePlayer.play(playUrl);
+    }
+
+    if (ePlayer) {
+        ePlayer.destroy().then(doPlay).catch(doPlay);
+    } else {
+        doPlay();
+    }
+    waitFirstFrame();
+}
+
+function stopPlay() {
+    if (playerWatchdog) { playerWatchdog.stop(); playerWatchdog = null; }
+    if (ePlayer) {
+        try { ePlayer.destroy(); } catch(e) {}
+        ePlayer = null;
+    }
+    revealToken++;
+    if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
+    var wrap = document.getElementById('playerWrap');
+    wrap.innerHTML = '<div id="video_player" style="width:100%;height:100%;background:#000;min-height:400px"></div><div class="player-overlay" id="playerOverlay"></div>';
+    appendWatermark();
+    showPlayerOverlay('■', '已停止');
+}
+
+function ptzControl(ptzType) {
+    var s = streamInfo;
+    if (!s.code) return;
+
+    Api.post('/stream/openPtz', {
+        code: s.code,
+        ptzType: ptzType,
+        ptzSpeed: 4
+    }).then(function(res) {
+        if (res.code !== 1000) {
+            showToast(res.msg, 'error');
+        }
+    });
+}
+
+// 定时刷新信息
+var prevIsOnline = streamInfo.is_online == 1;
+setInterval(function() {
+    if (streamInfo.app && streamInfo.name) {
+        Api.get('/stream/openPlayer', { app: streamInfo.app, name: streamInfo.name }).then(function(res) {
+            if (res.code === 1000) {
+                var s = res.info.stream || {};
+                var wasOnline = prevIsOnline;
+                var nowOnline = s.is_online == 1;
+                prevIsOnline = nowOnline;
+
+                streamInfo.is_online = s.is_online;
+                streamInfo.aliveSecond = s.aliveSecond;
+                streamInfo.totalReaderCount = s.totalReaderCount;
+                streamInfo.video_codec_name = s.video_codec_name;
+                streamInfo.video_width = s.video_width;
+                streamInfo.video_height = s.video_height;
+
+                if (nowOnline) {
+                    document.getElementById('infoStatus').innerHTML = '<span style="color:var(--c-success)">在线</span>';
+                } else {
+                    document.getElementById('infoStatus').innerHTML = '<span style="color:var(--c-text-tertiary)">离线</span>';
+                }
+                document.getElementById('infoCodec').textContent = s.video_codec_name || '--';
+                document.getElementById('infoResolution').textContent = (s.video_width || 0) + 'x' + (s.video_height || 0);
+                document.getElementById('infoAlive').textContent = formatTime(s.aliveSecond || 0);
+                document.getElementById('infoReaders').textContent = s.totalReaderCount || 0;
+                applyPlayerAspect(s.video_width, s.video_height);
+
+                // 在线状态变化时处理播放器
+                if (wasOnline && !nowOnline) {
+                    // 从在线变为离线：销毁播放器，显示离线遮罩
+                    showOfflineOverlay();
+                } else if (!wasOnline && nowOnline) {
+                    // 从离线变为在线：自动重连播放
+                    startPlay();
+                }
+            }
+        });
+    }
+}, 5000);
+
+function showOfflineOverlay() {
+    if (playerWatchdog) { playerWatchdog.stop(); playerWatchdog = null; }
+    if (ePlayer) {
+        try { ePlayer.destroy(); } catch(e) {}
+        ePlayer = null;
+    }
+    revealToken++;
+    if (revealTimer) { clearInterval(revealTimer); revealTimer = null; }
+    var wrap = document.getElementById('playerWrap');
+    wrap.innerHTML = '<div id="video_player" style="width:100%;height:100%;background:#000;min-height:400px"></div>' +
+        '<div class="player-overlay" id="playerOverlay"></div>';
+    appendWatermark();
+    showPlayerOverlay('○', '视频流离线，等待重连...');
+}
+
+initPlayer();
+
+// 页面加载后，异步预热一张截图（不阻塞播放）
+// 注意：/nvr/openSnap 返回的是 image/jpeg 二进制，不能用 Api.get（会按 JSON 解析报错）
+(function() {
+    var s = streamInfo;
+    if (s && s.app && s.name) {
+        var img = new Image();
+        img.onload = img.onerror = function() { img = null; };
+        img.src = '/nvr/openSnap?app=' + encodeURIComponent(s.app) +
+                  '&name=' + encodeURIComponent(s.name) + '&force=1&_t=' + Date.now();
+    }
+})();
+</script>
+{% endblock %}

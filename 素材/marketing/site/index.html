@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vibecam — 施工现场 AI 安全值守工作站</title>
+<meta name="description" content="接入现有摄像头，7×24 自动巡检施工画面。发现隐患先复核、再报警，每条报警都写明规范依据与整改建议。">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+
+<!-- ═══════════ 导航 ═══════════ -->
+<header class="nav">
+  <div class="nav-in">
+    <a class="logo" href="#top">
+      <svg class="logo-mark" viewBox="0 0 24 24" aria-hidden="true">
+        <rect x="1" y="1" width="22" height="22" fill="none" stroke="#f0efec" stroke-width="1.6"/>
+        <path d="M6 16h12M6 16V9l6-3 6 3v7" fill="none" stroke="#f5c400" stroke-width="1.8" stroke-linejoin="round"/>
+      </svg>
+      <span class="logo-type">vibecam</span>
+      <span class="logo-sub">施工现场 AI 安全值守工作站</span>
+    </a>
+    <nav class="nav-links" aria-label="页面导航">
+      <a href="#how">工作方式</a>
+      <a href="#caps">检测能力</a>
+      <a href="#wall">监控大屏</a>
+      <a href="#basis">规范依据</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ═══════════ Hero ═══════════ -->
+<section class="hero">
+  <div class="wrap hero-in">
+
+    <div class="hero-copy">
+      <p class="hero-lede">施工现场 AI 安全值守工作站</p>
+      <h1>让 AI 替你<br>盯住整个工地</h1>
+      <p class="hero-sub">接入现有摄像头，7×24 自动巡检每一路画面。<span class="nb">发现隐患<b>先复核、再报警</b></span>，每条报警都写明<span class="nb">规范依据与整改建议</span>。</p>
+
+      <div class="hero-cta">
+        <a class="btn btn-solid" href="#how">看它如何工作</a>
+        <a class="btn btn-ghost" href="#wall">查看监控大屏</a>
+      </div>
+
+      <div class="hero-facts">
+        <div class="hero-fact"><b>7×24</b><span>无人值守巡检</span></div>
+        <div class="hero-fact"><b>0</b><span>云端依赖</span></div>
+        <div class="hero-fact"><b>官方图集</b><span>依据可指到第几条</span></div>
+      </div>
+
+    </div>
+
+    <!-- 产品真正输出的画面 -->
+    <div class="cctv">
+      <div class="cctv-screen">
+        <div class="cctv-main">
+          <svg viewBox="0 0 960 540" role="img" aria-label="监控画面：作业人员靠近基坑东侧临边，该段防护栏杆缺失，检测框已标出">
+            <defs>
+              <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#5f707b"/>
+                <stop offset="0.6" stop-color="#849195"/>
+                <stop offset="1" stop-color="#a2a6a1"/>
+              </linearGradient>
+              <linearGradient id="grnd" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#83857e"/>
+                <stop offset="1" stop-color="#666760"/>
+              </linearGradient>
+              <linearGradient id="pit" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#3c3e3b"/>
+                <stop offset="1" stop-color="#26282a"/>
+              </linearGradient>
+              <radialGradient id="vig" cx="0.5" cy="0.44" r="0.8">
+                <stop offset="0.42" stop-color="#000" stop-opacity="0"/>
+                <stop offset="1" stop-color="#0a0d10" stop-opacity="0.66"/>
+              </radialGradient>
+              <linearGradient id="haze" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#8d9aa0" stop-opacity="0"/>
+                <stop offset="1" stop-color="#8d9aa0" stop-opacity="0.5"/>
+              </linearGradient>
+              <pattern id="mesh" width="6" height="6" patternUnits="userSpaceOnUse">
+                <path d="M0 0H6V6H0z" fill="none" stroke="#39422f" stroke-width="0.55" opacity="0.45"/>
+              </pattern>
+              <pattern id="scan" width="4" height="4" patternUnits="userSpaceOnUse">
+                <rect width="4" height="1" fill="#000" opacity="0.05"/>
+              </pattern>
+            </defs>
+
+            <rect width="960" height="540" fill="url(#sky)"/>
+
+            <!-- 远景：塔吊与楼群（虚、淡，不抢主体） -->
+            <g fill="#6d7d87" opacity="0.34">
+              <rect x="0" y="256" width="74" height="140"/><rect x="86" y="292" width="54" height="104"/>
+              <rect x="152" y="270" width="64" height="126"/><rect x="838" y="272" width="70" height="124"/>
+              <rect x="920" y="300" width="40" height="96"/>
+            </g>
+            <g fill="#5b646b" opacity="0.62">
+              <rect x="700" y="120" width="9" height="220"/>
+              <rect x="596" y="115" width="212" height="5"/>
+              <polygon points="700,120 709,120 704,94"/>
+            </g>
+            <g stroke="#5b646b" stroke-width="1.4" fill="none" opacity="0.62">
+              <line x1="704" y1="96" x2="792" y2="117"/><line x1="704" y1="96" x2="606" y2="117"/>
+              <line x1="700" y1="164" x2="709" y2="188"/><line x1="709" y1="164" x2="700" y2="188"/>
+            </g>
+
+            <!-- 在建主体：脚手架 + 安全网（推到左侧，灰绿、低饱和） -->
+            <g>
+              <g stroke="#4d565c" stroke-width="2.6" fill="none" opacity="0.85">
+                <line x1="30" y1="176" x2="30" y2="406"/><line x1="92" y1="176" x2="92" y2="406"/>
+                <line x1="154" y1="176" x2="154" y2="406"/><line x1="216" y1="176" x2="216" y2="406"/>
+                <line x1="278" y1="176" x2="278" y2="406"/>
+                <line x1="22" y1="176" x2="286" y2="176"/><line x1="22" y1="232" x2="286" y2="232"/>
+                <line x1="22" y1="288" x2="286" y2="288"/><line x1="22" y1="344" x2="286" y2="344"/>
+                <line x1="30" y1="232" x2="92" y2="288"/><line x1="154" y1="288" x2="216" y2="344"/>
+              </g>
+              <rect x="30" y="178" width="256" height="52" fill="#6b7a5c" opacity="0.5"/>
+              <rect x="30" y="290" width="256" height="52" fill="#6b7a5c" opacity="0.38"/>
+              <rect x="30" y="346" width="256" height="58" fill="#6b7a5c" opacity="0.3"/>
+              <rect x="30" y="178" width="256" height="226" fill="url(#mesh)"/>
+            </g>
+
+            <!-- 作业面与基坑边 -->
+            <rect x="0" y="406" width="960" height="134" fill="url(#grnd)"/>
+            <rect x="0" y="406" width="960" height="3.5" fill="#92948c"/>
+
+            <!-- 基坑：作业面尽头的深坑，右侧是坑 -->
+            <path d="M668 404 L960 400 L960 540 L676 540 Z" fill="url(#pit)"/>
+            <path d="M668 404 L960 400" stroke="#c9cbc4" stroke-width="3" fill="none"/>
+            <path d="M676 412 L960 408" stroke="#3d403c" stroke-width="6" fill="none" opacity="0.7"/>
+            <g stroke="#454740" stroke-width="1" opacity="0.32">
+              <line x1="700" y1="446" x2="930" y2="442"/><line x1="740" y1="496" x2="946" y2="490"/>
+            </g>
+
+            <!-- 完好防护栏杆（左侧段） -->
+            <g stroke="#dcdfda" stroke-width="4.2" fill="none" stroke-linecap="square" opacity="0.95">
+              <line x1="392" y1="405" x2="392" y2="328"/>
+              <line x1="444" y1="404" x2="444" y2="327"/>
+              <line x1="496" y1="404" x2="496" y2="326"/>
+              <line x1="386" y1="332" x2="502" y2="330"/>
+              <line x1="392" y1="368" x2="496" y2="367"/>
+            </g>
+
+            <!-- 缺失段：检测框 -->
+            <rect x="452" y="316" width="212" height="102" fill="#f5c400" opacity="0.1"/>
+            <path d="M452 350v-34h32M664 316h-32v34M664 418v-32h-32M452 418h32v-32"
+                  fill="none" stroke="#f5c400" stroke-width="4.5"/>
+
+            <!-- 作业人员：画面主体，站在缺口旁 -->
+            <g transform="translate(620 292)">
+              <path d="M-13 8a13 13 0 0 1 26 0z" fill="#e8c03a"/>
+              <rect x="-17" y="6" width="34" height="4.4" rx="2.2" fill="#e8c03a"/>
+              <circle cx="0" cy="18" r="9.4" fill="#c0b39d"/>
+              <path d="M-11 28h22l3 32h-28z" fill="#e0b324"/>
+              <path d="M-11 38h22M-11.8 48h23.6" stroke="#e8edea" stroke-width="3.4"/>
+              <path d="M-11 60h8v30h-8zM3 60h8v30H3z" fill="#3d4449"/>
+              <path d="M-11 32l-6 20M11 32l6 20" stroke="#c0b39d" stroke-width="5.4"/>
+              <path d="M-11 30h22l3 32h-28z" fill="#e0b324" opacity="0.96"/>
+              <path d="M-11 38h22M-11.8 48h23.6" stroke="#e8edea" stroke-width="3.4"/>
+            </g>
+
+            <!-- 材料堆（前景右侧，衬出层次） -->
+            <g fill="#736e62" opacity="0.85">
+              <rect x="836" y="382" width="66" height="16"/><rect x="846" y="366" width="58" height="16"/>
+            </g>
+
+            <rect width="960" height="540" fill="url(#haze)" opacity="0.4"/>
+            <rect width="960" height="540" fill="url(#scan)"/>
+            <rect width="960" height="540" fill="url(#vig)"/>
+          </svg>
+
+          <span class="osd osd-ch">CAM 06 · 基坑东侧</span>
+          <span class="osd osd-time">22:41:07</span>
+          <span class="osd osd-rec"><i></i>REC</span>
+          <span class="osd osd-tag">临边防护栏杆缺失 · 已确认</span>
+        </div>
+
+        <div class="cctv-foot">
+          <span>1920×1080 · 25fps</span>
+          <span>检测项 EDGE-002 · 置信度 0.94</span>
+        </div>
+      </div>
+
+      <div class="cctv-thumbs">
+        <div class="thumb">
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#1c232a"/><rect y="74" width="160" height="26" fill="#151b20"/><g fill="#4a5459"><circle cx="56" cy="56" r="5"/><rect x="51" y="61" width="10" height="19" rx="3"/><circle cx="96" cy="60" r="4.5"/><rect x="91" y="64" width="10" height="16" rx="3"/></g><circle cx="56" cy="53" r="5.6" fill="none" stroke="#d7d2c4" stroke-width="1.6"/><circle cx="96" cy="57" r="5" fill="none" stroke="#d7d2c4" stroke-width="1.6"/><rect x="118" y="34" width="26" height="40" fill="#252d34"/></svg>
+          <span>CAM 01 人员通道</span>
+        </div>
+        <div class="thumb">
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g fill="#3d4a52" opacity="0.6"><rect x="0" y="26" width="30" height="48"/><rect x="136" y="34" width="24" height="40"/></g><rect y="76" width="160" height="24" fill="#1a2026"/><g fill="#48545c"><rect x="74" y="28" width="7" height="48"/><rect x="40" y="26" width="86" height="4.6"/><polygon points="74,28 81,28 77.5,13"/></g><g stroke="#48545c" stroke-width="1.3" fill="none"><line x1="77.5" y1="15" x2="122" y2="27"/><line x1="77.5" y1="15" x2="44" y2="27"/></g><line x1="116" y1="30" x2="116" y2="52" stroke="#5b6870" stroke-width="1.2"/><rect x="110" y="52" width="12" height="7" fill="#5b6870"/><rect x="98" y="63" width="36" height="6" fill="#48545c"/></svg>
+          <span>CAM 03 塔吊区</span>
+        </div>
+        <div class="thumb">
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g stroke="#4d5a62" stroke-width="2.4" fill="none"><line x1="36" y1="96" x2="36" y2="20"/><line x1="72" y1="96" x2="72" y2="20"/><line x1="108" y1="96" x2="108" y2="20"/><line x1="144" y1="96" x2="144" y2="20"/><line x1="28" y1="30" x2="152" y2="30"/><line x1="28" y1="58" x2="152" y2="58"/><line x1="28" y1="86" x2="152" y2="86"/><line x1="36" y1="58" x2="72" y2="30"/></g><rect x="28" y="20" width="124" height="10" fill="#6a7a5c" opacity="0.5"/><rect x="28" y="30" width="124" height="27" fill="#6a7a5c" opacity="0.24"/></svg>
+          <span>CAM 04 架体区</span>
+        </div>
+        <div class="thumb thumb--mark">
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#1c232a"/><rect y="76" width="160" height="24" fill="#151b20"/><rect x="58" y="30" width="44" height="46" fill="#252d34" stroke="#454d54" stroke-width="1.6"/><path d="M82 38l-7 11h10l-7 11" fill="none" stroke="#f5c400" stroke-width="2"/><line x1="80" y1="76" x2="80" y2="90" stroke="#454d54" stroke-width="2"/></svg>
+          <span>CAM 07 配电区</span>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ═══════════ 指标条 ═══════════ -->
+<section class="gauges">
+  <div class="wrap gauges-in">
+    <div class="gauge"><b>137<em>项</em></b><span>覆盖人员、临边、基坑、起重、架体、用电等 17 类场景</span></div>
+    <div class="gauge"><b>24<em>项</em></b><span>开箱默认启用，其余按机位条件逐步开启</span></div>
+    <div class="gauge"><b>16<em>路 1080p</em></b><span>单机并发不降频，夜间与恶劣天气照常值守</span></div>
+    <div class="gauge"><b>753<em>条</em></b><span>依据《广东省建筑施工安全生产隐患识别图集》13 分册</span></div>
+  </div>
+</section>
+
+<!-- ═══════════ 工作方式 ═══════════ -->
+<section class="section section--paper ribbed" id="how">
+  <div class="wrap">
+    <header class="sec-head">
+      <h2 class="sec-title">看、审、报，<br>三步走完</h2>
+      <p class="sec-desc">它不是「摄像头加个报警弹窗」。中间那道复核，是它和传统方案的分水岭——决定了值守人员会不会在两周内关掉它。</p>
+    </header>
+
+    <div class="filmstrip">
+      <article class="frame">
+        <div class="frame-visual">
+          <span class="frame-no">01</span>
+          <div class="fv-frames">
+            <i><b></b></i><i><b></b></i><i class="on"><b></b></i><i><b></b></i><i><b></b></i>
+          </div>
+        </div>
+        <div class="frame-body">
+          <h3>看</h3>
+          <p>每一路画面按秒取帧，多路并行。覆盖 <b>137 项</b>常见隐患——从安全帽、反光衣，到基坑支护、塔吊作业。</p>
+        </div>
+      </article>
+      <article class="frame">
+        <div class="frame-visual">
+          <span class="frame-no">02</span>
+          <div class="fv-diff">
+            <i><b></b></i><span>⇄</span><i class="ref"><b></b></i>
+          </div>
+        </div>
+        <div class="frame-body">
+          <h3>审</h3>
+          <p>与本机位历史画面、人工确认结果、同类机位比对，并对照官方图集里的<b>正确做法</b>，判断这次命中是不是真隐患。</p>
+        </div>
+      </article>
+      <article class="frame">
+        <div class="frame-visual">
+          <span class="frame-no">03</span>
+          <div class="fv-ticket"><i></i><i></i><i></i><span class="fv-stamp">已派单</span></div>
+        </div>
+        <div class="frame-body">
+          <h3>报</h3>
+          <p>确认后才推送：隐患照片、违反条文、风险说明、整改建议，并直接生成<b>处置工单</b>，闭环留痕。</p>
+        </div>
+      </article>
+    </div>
+
+    <!-- 报警样例 -->
+    <figure class="specimen">
+      <div class="specimen-shot">
+        <svg viewBox="0 0 340 300" preserveAspectRatio="xMidYMid slice" role="img" aria-label="报警取证画面：基坑东侧临边一段防护栏杆缺失">
+          <defs>
+            <linearGradient id="sg" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4d5d68"/><stop offset="1" stop-color="#7d8789"/>
+            </linearGradient>
+            <radialGradient id="sv" cx="0.5" cy="0.45" r="0.8">
+              <stop offset="0.4" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#0a0d10" stop-opacity="0.6"/>
+            </radialGradient>
+          </defs>
+          <rect width="340" height="300" fill="url(#sg)"/>
+          <g fill="#5e6b74" opacity="0.45">
+            <rect x="0" y="140" width="46" height="96"/><rect x="292" y="146" width="48" height="90"/>
+          </g>
+          <!-- 作业面 -->
+          <rect x="0" y="214" width="340" height="86" fill="#6f716b"/>
+          <rect x="0" y="214" width="340" height="3" fill="#8d8f88"/>
+          <!-- 基坑 -->
+          <path d="M232 213 L340 211 L340 300 L240 300 Z" fill="#2b2d2b"/>
+          <path d="M232 213 L340 211" stroke="#c9cbc4" stroke-width="2.4" fill="none"/>
+          <!-- 完好栏杆 -->
+          <g stroke="#dcdfda" stroke-width="3.4" fill="none" stroke-linecap="square">
+            <line x1="40" y1="214" x2="40" y2="168"/>
+            <line x1="74" y1="214" x2="74" y2="168"/>
+            <line x1="108" y1="214" x2="108" y2="168"/>
+            <line x1="36" y1="171" x2="112" y2="170"/>
+          </g>
+          <!-- 缺口检测框 -->
+          <rect x="118" y="156" width="62" height="66" fill="#f5c400" opacity="0.13"/>
+          <path d="M118 178v-22h18M180 156h-18v22M180 222v-22h-18M118 222h18v-22"
+                fill="none" stroke="#f5c400" stroke-width="3.4"/>
+          <!-- 人员 -->
+          <g transform="translate(148 172)">
+            <path d="M-7 4a7 7 0 0 1 14 0z" fill="#e8c03a"/>
+            <rect x="-10" y="3" width="20" height="3" rx="1.5" fill="#e8c03a"/>
+            <circle cx="0" cy="11" r="5" fill="#b8ac98"/>
+            <path d="M-6 17h12l1.6 17h-15z" fill="#c9a92a"/>
+            <path d="M-6 22h12M-6.4 27h12.8" stroke="#dfe4e1" stroke-width="2"/>
+            <path d="M-5.4 34h4v16h-4zM1.4 34h4v16h-4z" fill="#3d4449"/>
+          </g>
+          <rect width="340" height="300" fill="url(#sv)"/>
+          <text x="12" y="24" font-size="11" fill="#b3b9be" font-family="Avenir Next Condensed, sans-serif">CAM 06 · 22:41:07</text>
+        </svg>
+      </div>
+      <div class="specimen-doc">
+        <div class="specimen-head">
+          <span class="specimen-id">AL-20261119-0041</span>
+          <span class="specimen-lv">紧急</span>
+          <h4>基坑东侧临边防护缺失</h4>
+        </div>
+        <p class="specimen-desc">防护栏杆缺失约 3 米，作业人员可直达坑边，存在高处坠落风险。</p>
+        <blockquote class="specimen-quote">
+          “临边作业未设置防护设施，或防护设施不符合要求。”
+          <cite>《广东省建筑施工安全生产隐患识别图集》第 12 册 · 临边防护</cite>
+        </blockquote>
+        <p class="specimen-fix"><b>整改建议</b>　立即补设符合要求的防护栏杆并验收；处置完成前对该区域设置警示与隔离。</p>
+        <div class="specimen-tail">
+          <span><b>依据条目</b>　图集 12 册 · 临边防护</span>
+          <span><b>处置状态</b>　已派单 · 责任班组待确认</span>
+          <span><b>证据</b>　报警前后帧已留存</span>
+        </div>
+      </div>
+    </figure>
+  </div>
+</section>
+
+<!-- ═══════════ 检测能力 ═══════════ -->
+<section class="section" id="caps">
+  <div class="wrap">
+    <header class="sec-head">
+      <h2 class="sec-title">工地上最要命的<br>那些事，它都认识</h2>
+      <p class="sec-desc">检测项对应国家施工安全标志的分类逻辑：警告（可能造成伤害）、禁止（禁止发生的行为）、指令（必须执行的动作）。17 类场景，137 项检测能力。</p>
+    </header>
+
+    <div class="caps">
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 4 45 42H3z" fill="#f5c400" stroke="#14181c" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M24 18v11" stroke="#14181c" stroke-width="3.4" stroke-linecap="round"/>
+          <circle cx="24" cy="35" r="2.2" fill="#14181c"/>
+        </svg>
+        <h3>人员防护</h3>
+        <p>安全帽、反光衣、高处作业安全带，未佩戴即提示。</p>
+        <span class="cap-type">警告类</span>
+      </article>
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" fill="#f1f0ec" stroke="#c0392b" stroke-width="4"/>
+          <path d="M11 37 37 11" stroke="#c0392b" stroke-width="4.5"/>
+          <path d="M16 30h16v5H16z" fill="#14181c" opacity="0.85"/>
+          <path d="M20 30v-6a4 4 0 0 1 8 0v6" fill="none" stroke="#14181c" stroke-width="2.4"/>
+        </svg>
+        <h3>临边与洞口</h3>
+        <p>防护栏杆缺失、洞口未盖板、电梯井口无防护门。</p>
+        <span class="cap-type">禁止类</span>
+      </article>
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 4 45 42H3z" fill="#f5c400" stroke="#14181c" stroke-width="3" stroke-linejoin="round"/>
+          <path d="M12 31h24v7H12z" fill="#14181c" opacity="0.85"/>
+          <path d="M12 31l4-8h16l4 8" fill="none" stroke="#14181c" stroke-width="2.4"/>
+          <path d="M20 31v-6M28 31v-8" stroke="#14181c" stroke-width="2.4" stroke-linecap="round"/>
+        </svg>
+        <h3>基坑工程</h3>
+        <p>坑边堆载、支护异常、坑内积水、上下通道缺失。</p>
+        <span class="cap-type">警告类</span>
+      </article>
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" fill="#f1f0ec" stroke="#c0392b" stroke-width="4"/>
+          <path d="M11 37 37 11" stroke="#c0392b" stroke-width="4.5"/>
+          <path d="M24 12v9" stroke="#14181c" stroke-width="2.6" stroke-linecap="round"/>
+          <rect x="19" y="21" width="10" height="8" fill="#14181c" opacity="0.85"/>
+          <circle cx="24" cy="35" r="3" fill="#14181c" opacity="0.85"/>
+        </svg>
+        <h3>起重吊装</h3>
+        <p>吊物下方站人、人员闯入回转区、吊装作业违规。</p>
+        <span class="cap-type">禁止类</span>
+      </article>
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <path d="M24 4 45 42H3z" fill="#f5c400" stroke="#14181c" stroke-width="3" stroke-linejoin="round"/>
+          <g stroke="#14181c" stroke-width="2.6" fill="none">
+            <line x1="15" y1="36" x2="15" y2="16"/><line x1="33" y1="36" x2="33" y2="16"/>
+            <line x1="11" y1="20" x2="37" y2="20"/><line x1="11" y1="30" x2="37" y2="30"/>
+            <line x1="15" y1="30" x2="33" y2="20"/>
+          </g>
+        </svg>
+        <h3>脚手架与模板</h3>
+        <p>构配件损坏、连墙件缺失、支架混搭、立杆悬空。</p>
+        <span class="cap-type">警告类</span>
+      </article>
+
+      <article class="cap">
+        <svg class="cap-sign" viewBox="0 0 48 48" aria-hidden="true">
+          <circle cx="24" cy="24" r="20" fill="#1b4a72"/>
+          <path d="M24 11a7 7 0 0 1 7 7v2h-4v-2a3 3 0 0 0-6 0v2h-4v-2a7 7 0 0 1 7-7z" fill="#f1f0ec"/>
+          <path d="M16 22h16v13a4 4 0 0 1-4 4h-8a4 4 0 0 1-4-4z" fill="#f1f0ec"/>
+          <path d="M21 28v6M27 28v6" stroke="#1b4a72" stroke-width="2"/>
+        </svg>
+        <h3>动火与用电</h3>
+        <p>明火烟雾、焊接无接火措施、配电箱未上锁、电线拖地。</p>
+        <span class="cap-type">指令类</span>
+      </article>
+
+    </div>
+
+    <p class="caps-note">每一项检测都能指到图集<b>第几册、第几条</b>。开箱默认启用 24 项高频隐患检测；其余按摄像头机位条件逐步开启——装机时它会先做一遍「机位体检」，告诉你每一路能看什么、哪些需要挪机位。</p>
+  </div>
+</section>
+
+<!-- ═══════════ 监控大屏 ═══════════ -->
+<section class="section section--dark" id="wall">
+  <div class="wrap">
+    <header class="sec-head">
+      <h2 class="sec-title">一块屏，<br>看清整个工地</h2>
+      <p class="sec-desc">实时画面、报警处置、趋势统计同屏呈现。可直接投在项目部指挥中心，用于日常值守与迎检汇报。</p>
+    </header>
+
+    <div class="dash" aria-hidden="true">
+      <div class="dash-wall">
+        <div class="dcell">
+          <b>CAM 01 人员通道</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g fill="#3d4a52" opacity="0.7"><rect x="0" y="30" width="26" height="46"/><rect x="132" y="26" width="28" height="50"/></g><rect y="72" width="160" height="28" fill="#1a2026"/><line x1="0" y1="72" x2="160" y2="72" stroke="#4d5a62" stroke-width="1.6"/><g transform="translate(56 52)"><circle cx="0" cy="0" r="4.6" fill="#b9ac97"/><path d="M-6.6 -1a6.6 6.6 0 0 1 13.2 0z" fill="#e8c03a"/><rect x="-5.4" y="4" width="10.8" height="15" rx="2.4" fill="#c9a92a"/><rect x="-4" y="18" width="3.4" height="8" fill="#3f464b"/><rect x="1" y="18" width="3.4" height="8" fill="#3f464b"/></g><g transform="translate(94 56)"><circle cx="0" cy="0" r="4.2" fill="#b9ac97"/><path d="M-6 -1a6 6 0 0 1 12 0z" fill="#e8c03a"/><rect x="-4.8" y="4" width="9.6" height="13" rx="2.2" fill="#c9a92a"/><rect x="-3.6" y="16" width="3" height="7" fill="#3f464b"/><rect x="1" y="16" width="3" height="7" fill="#3f464b"/></g></svg>
+        </div>
+        <div class="dcell">
+          <b>CAM 02 基坑</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g fill="#3d4a52" opacity="0.6"><rect x="96" y="18" width="22" height="40"/><rect x="122" y="26" width="18" height="32"/></g><path d="M0 52 L58 52 L84 88 L160 88 L160 100 L0 100Z" fill="#1a2026"/><line x1="0" y1="52" x2="58" y2="52" stroke="#6f7c84" stroke-width="2"/><g stroke="#9aa2a6" stroke-width="2.4" fill="none"><line x1="12" y1="52" x2="12" y2="38"/><line x1="34" y1="52" x2="34" y2="38"/><line x1="8" y1="40" x2="38" y2="40"/></g><g fill="#6b665c"><rect x="126" y="76" width="22" height="10"/><rect x="130" y="68" width="18" height="8"/></g></svg>
+        </div>
+        <div class="dcell dcell--hit">
+          <b>CAM 06 基坑东临边</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#232a31"/><rect y="70" width="160" height="30" fill="#151b20"/><line x1="0" y1="70" x2="160" y2="70" stroke="#454d54" stroke-width="2"/><g stroke="#9aa2a6" stroke-width="2.2" fill="none"><line x1="16" y1="70" x2="16" y2="54"/><line x1="36" y1="70" x2="36" y2="54"/><line x1="12" y1="56" x2="40" y2="56"/><line x1="124" y1="70" x2="124" y2="54"/><line x1="144" y1="70" x2="144" y2="54"/><line x1="120" y1="56" x2="148" y2="56"/></g></svg>
+          <em>临边防护缺失 · 已确认</em>
+        </div>
+        <div class="dcell">
+          <b>CAM 03 塔吊</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g fill="#3d4a52" opacity="0.6"><rect x="0" y="26" width="30" height="48"/><rect x="136" y="34" width="24" height="40"/></g><rect y="76" width="160" height="24" fill="#1a2026"/><g fill="#48545c"><rect x="74" y="28" width="7" height="48"/><rect x="40" y="26" width="86" height="4.6"/><polygon points="74,28 81,28 77.5,13"/></g><g stroke="#48545c" stroke-width="1.3" fill="none"><line x1="77.5" y1="15" x2="122" y2="27"/><line x1="77.5" y1="15" x2="44" y2="27"/></g><line x1="116" y1="30" x2="116" y2="52" stroke="#5b6870" stroke-width="1.2"/><rect x="110" y="52" width="12" height="7" fill="#5b6870"/><rect x="98" y="63" width="36" height="6" fill="#48545c"/></svg>
+        </div>
+        <div class="dcell">
+          <b>CAM 04 架体</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><g stroke="#4d5a62" stroke-width="2.4" fill="none"><line x1="36" y1="96" x2="36" y2="20"/><line x1="72" y1="96" x2="72" y2="20"/><line x1="108" y1="96" x2="108" y2="20"/><line x1="144" y1="96" x2="144" y2="20"/><line x1="28" y1="30" x2="152" y2="30"/><line x1="28" y1="58" x2="152" y2="58"/><line x1="28" y1="86" x2="152" y2="86"/><line x1="36" y1="58" x2="72" y2="30"/></g><rect x="28" y="20" width="124" height="10" fill="#6a7a5c" opacity="0.5"/><rect x="28" y="30" width="124" height="27" fill="#6a7a5c" opacity="0.24"/></svg>
+        </div>
+        <div class="dcell">
+          <b>CAM 07 配电区</b>
+          <svg viewBox="0 0 160 100"><rect width="160" height="100" fill="#2c3840"/><rect y="74" width="160" height="26" fill="#1a2026"/><rect x="54" y="24" width="52" height="50" fill="#39454d" stroke="#5b6870" stroke-width="1.6"/><path d="M82 32l-8 12h11l-8 13" fill="none" stroke="#8a9299" stroke-width="2"/><line x1="80" y1="74" x2="80" y2="86" stroke="#5b6870" stroke-width="2"/><rect x="70" y="86" width="20" height="4" fill="#5b6870"/></svg>
+        </div>
+      </div>
+
+      <div class="dash-side">
+        <h4>报警与处置</h4>
+        <ul class="feed">
+          <li><span class="lv lv-hot">紧急</span><div><p>基坑东侧临边防护缺失</p><span>22:41 · 已派单 · 处置中</span></div></li>
+          <li><span class="lv lv-mid">告警</span><div><p>3 号门未戴安全帽</p><span>22:17 · 已整改 · 已复核</span></div></li>
+          <li><span class="lv lv-low">提示</span><div><p>材料区堆放超高</p><span>21:52 · 已确认 · 待处置</span></div></li>
+        </ul>
+        <div class="dash-nums">
+          <div><b>16</b><span>在线摄像头</span></div>
+          <div><b>3</b><span>今日确认</span></div>
+          <div><b>11</b><span>今日复核驳回</span></div>
+        </div>
+      </div>
+    </div>
+
+    <p class="dash-note">示意界面。驳回的报警不会打扰值守人员，但会完整留存，用于持续降低误报。</p>
+  </div>
+</section>
+
+<!-- ═══════════ 规范依据 ═══════════ -->
+<section class="section" id="basis">
+  <div class="wrap">
+    <header class="sec-head">
+      <h2 class="sec-title">每条报警，<br>都经得起追问</h2>
+      <p class="sec-desc">给监管看依据，给业主看证据，给安全员看整改。这三件事做不到，就只是一套好看的告警弹窗。</p>
+    </header>
+
+    <div class="basis">
+      <article class="basis-item">
+        <span class="basis-key">依据</span>
+        <h3>官方图集</h3>
+        <p>知识底座为《广东省建筑施工安全生产隐患识别图集》13 分册、753 条隐患条目。报警引用原文条文，可指到第几册第几条，不是模型「觉得像」。</p>
+      </article>
+      <article class="basis-item">
+        <span class="basis-key">证据</span>
+        <h3>过程可追溯</h3>
+        <p>报警前后画面、研判过程、处置与复核记录完整留存，可导出归档。事后追溯、责任界定、迎检汇报，都有据可查。</p>
+      </article>
+      <article class="basis-item">
+        <span class="basis-key">适应</span>
+        <h3>越用越懂工地</h3>
+        <p>人工复核的结论回流为训练样本，模型经确认后更新。光照、季节、施工阶段变化，它跟着适应——而不是装完那天最准。</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<!-- ═══════════ 收尾 ═══════════ -->
+<section class="closing">
+  <div class="wrap closing-in">
+    <div class="closing-art" aria-hidden="true">
+      <svg viewBox="0 0 360 260">
+        <!-- 桌面一体机主机箱 -->
+        <g>
+          <rect x="64" y="96" width="150" height="112" rx="4" fill="#242b33" stroke="#3f4952" stroke-width="2"/>
+          <rect x="64" y="96" width="150" height="14" fill="#2e363f"/>
+          <!-- 散热格栅 -->
+          <g stroke="#1a2027" stroke-width="2" opacity="0.9">
+            <line x1="80" y1="126" x2="192" y2="126"/><line x1="80" y1="134" x2="192" y2="134"/>
+            <line x1="80" y1="142" x2="192" y2="142"/><line x1="80" y1="150" x2="192" y2="150"/>
+            <line x1="80" y1="158" x2="192" y2="158"/><line x1="80" y1="166" x2="192" y2="166"/>
+          </g>
+          <!-- 电源键与状态灯 -->
+          <circle cx="92" cy="188" r="6" fill="none" stroke="#5c6873" stroke-width="1.8"/>
+          <circle cx="92" cy="188" r="2.2" fill="#2c6395"/>
+          <circle cx="116" cy="188" r="2.4" fill="#2c6395"/>
+          <circle cx="130" cy="188" r="2.4" fill="#3c4650"/>
+          <!-- 网口与摄像端口 -->
+          <g stroke="#3f4952" stroke-width="1.4" fill="#161b21">
+            <rect x="150" y="182" width="20" height="14"/><rect x="176" y="182" width="20" height="14"/>
+          </g>
+          <g stroke="#6b7880" stroke-width="1" fill="none">
+            <path d="M153 190h14M153 186v8M179 190h14M179 186v8"/>
+          </g>
+          <!-- 底座 -->
+          <rect x="52" y="208" width="174" height="10" rx="2" fill="#2e363f"/>
+          <rect x="66" y="218" width="148" height="8" rx="2" fill="#1a2027"/>
+        </g>
+
+        <!-- 相机接入：网线与摄像机 -->
+        <g stroke="#3f4952" stroke-width="1.6" fill="none">
+          <path d="M214 132h44v40"/>
+        </g>
+        <g>
+          <rect x="252" y="164" width="40" height="26" rx="3" fill="#2e363f" stroke="#4a545d" stroke-width="1.6"/>
+          <circle cx="272" cy="177" r="7" fill="#14191f" stroke="#5c6873" stroke-width="1.6"/>
+          <circle cx="272" cy="177" r="3" fill="#2c6395"/>
+          <rect x="240" y="170" width="12" height="14" rx="2" fill="#242b33"/>
+        </g>
+        <circle cx="258" cy="120" r="3" fill="#2c6395"/>
+
+        <!-- 地面投影 -->
+        <ellipse cx="140" cy="232" rx="104" ry="7" fill="#0e1216" opacity="0.6"/>
+      </svg>
+    </div>
+
+    <div class="closing-copy">
+      <h2>一台工作站，<br>接上摄像头就能用</h2>
+      <ol class="steps-list">
+        <li><em>01</em><b>接网</b>相机网与办公网隔离，本地部署</li>
+        <li><em>02</em><b>接摄像头</b>自动发现现有 NVR 与 IP 相机</li>
+        <li><em>03</em><b>开机向导</b>三步配置，机位体检后即刻开始值守</li>
+      </ol>
+      <p class="closing-line">不改动现有监控系统，不依赖云端，不需要新增值守编制。</p>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <span class="foot-brand">vibecam</span>
+    <span>施工现场 AI 安全值守工作站 · CxAiWorkstation 产品线</span>
+    <span class="foot-dim">页面为产品能力介绍，检测范围以机位体检与交付清单为准</span>
+  </div>
+</footer>
+
+</body>
+</html>

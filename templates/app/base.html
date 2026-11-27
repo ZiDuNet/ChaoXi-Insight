@@ -1,0 +1,210 @@
+﻿{% load static %}
+<!DOCTYPE html>
+<html lang="{{ T_SELECTED_LANG }}" class="sidebar-expanded">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token }}">
+    <title>{% block title %}{{ settings.site_title|default:settings.name|default:"ChaoXi Insight" }}{% endblock %}</title>
+    <link rel="icon" type="image/png" href="{{ settings.favicon_url|default:'https://chaoxi.live/portal/chaoxiBlue-icon.png' }}">
+    <link rel="shortcut icon" type="image/png" href="{{ settings.favicon_url|default:'https://chaoxi.live/portal/chaoxiBlue-icon.png' }}">
+    <link rel="stylesheet" href="{% static 'lib/css/style.css' %}?v=20261127-mobile1">
+    {% block extra_head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}" data-video-scale="{{ settings.video_scale|default:'contain' }}" data-default-protocol="{{ settings.default_protocol|default:'auto' }}">
+
+<!-- ========== 侧边栏 ========== -->
+<aside class="sidebar" id="sidebar">
+    <div class="sidebar-brand">
+        <img class="brand-icon" src="{{ settings.logo_url|default:'https://chaoxi.live/portal/chaoxiBlue-icon.png' }}" alt="{{ settings.name|default:'ChaoXi Insight' }}">
+        <span class="brand-name">{{ settings.name|default:"ChaoXi Insight" }}</span>
+    </div>
+    <nav class="sidebar-nav">
+        <div class="nav-group-title">{{ T.nav_daily|default:'日常使用' }}</div>
+        <a href="/" class="nav-item {% block nav_home %}{% endblock %}" title="{{ T.nav_dashboard|default:'控制面板' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></svg></span><span class="nav-label">{{ T.nav_dashboard|default:'控制面板' }}</span>
+        </a>
+        <a href="/stream/index" class="nav-item {% block nav_stream %}{% endblock %}" title="{{ T.nav_stream|default:'视频管理' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg></span><span class="nav-label">{{ T.nav_stream|default:'视频管理' }}</span>
+        </a>
+        <a href="/stream/wall" class="nav-item {% block nav_wall %}{% endblock %}" title="监控墙">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg></span><span class="nav-label">监控墙</span>
+        </a>
+        <a href="/smallmodel/index" class="nav-item {% block nav_small_models %}{% endblock %}" title="{{ T.nav_small_models|default:'小模型管理' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg></span><span class="nav-label">{{ T.nav_small_models|default:'小模型管理' }}</span>
+        </a>
+        <a href="/llm/index" class="nav-item {% block nav_llm %}{% endblock %}" title="{{ T.nav_llm|default:'大模型管理' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M12 2a2 2 0 0 1 2 2c0 .74-.4 1.39-1 1.73V7h1a7 7 0 0 1 7 7h1a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1h-1v1a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-1H2a1 1 0 0 1-1-1v-3a1 1 0 0 1 1-1h1a7 7 0 0 1 7-7h1V5.73A2 2 0 0 1 12 2z"/><circle cx="9" cy="14" r="1.5"/><circle cx="15" cy="14" r="1.5"/></svg></span><span class="nav-label">{{ T.nav_llm|default:'大模型管理' }}</span>
+        </a>
+        <div class="nav-group-title">{{ T.nav_ai_monitor|default:'AI 监控' }}</div>
+        <a href="/workflow/index" class="nav-item {% block nav_workflow_editor %}{% endblock %}" title="业务流程">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><rect x="15" y="3" width="6" height="6" rx="1"/><path d="M9 6h6M18 9v6M9 6v7a2 2 0 0 0 2 2h4"/></svg></span><span class="nav-label">业务流程</span>
+        </a>
+        <a href="/workflow/bindings" class="nav-item {% block nav_workflow_bindings %}{% endblock %}" title="AI 布控">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/><circle cx="18" cy="17" r="2"/></svg></span><span class="nav-label">AI 布控</span>
+        </a>
+        <a href="/workflow/events" class="nav-item {% block nav_workflow_events %}{% endblock %}" title="事件时间线">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span><span class="nav-label">事件时间线</span>
+        </a>
+        <a href="/workflow/samples" class="nav-item {% block nav_workflow_samples %}{% endblock %}" title="训练样本">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></span><span class="nav-label">训练样本</span>
+        </a>
+        <a href="/workflow/integrations" class="nav-item {% block nav_workflow_integrations %}{% endblock %}" title="数据接入">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v6c0 1.7 3.6 3 8 3s8-1.3 8-3V5M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6"/></svg></span><span class="nav-label">数据接入</span>
+        </a>
+
+        <div class="nav-group-title">旧版（兼容）</div>
+        <a href="/algorithm/index" class="nav-item {% block nav_algorithms %}{% endblock %}" title="旧版：按摄像头直接挂算法，不进入业务流程">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 2v2M15 2v2M9 20v2M15 20v2M2 9h2M2 15h2M20 9h2M20 15h2"/><circle cx="9" cy="9" r="1.5" fill="currentColor" stroke="none"/><circle cx="15" cy="9" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="15" r="1.5" fill="currentColor" stroke="none"/><line x1="9" y1="10.5" x2="12" y2="13.5"/><line x1="15" y1="10.5" x2="12" y2="13.5"/></svg></span><span class="nav-label">{{ T.nav_biz_algorithms|default:T.nav_algorithms|default:'业务算法' }}</span>
+        </a>
+        <a href="/control/index" class="nav-item {% block nav_control %}{% endblock %}" title="旧版：按摄像头绑定算法与区域，新流程请用「AI 布控」">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><polygon points="12 2 22 8.5 22 15.5 12 22 2 15.5 2 8.5"/><line x1="12" y1="22" x2="12" y2="15.5"/><polyline points="22 8.5 12 15.5 2 8.5"/></svg></span><span class="nav-label">{{ T.nav_control|default:'布控管理' }}</span>
+        </a>
+
+        <div class="nav-group-title">{{ T.nav_insight|default:'分析与告警' }}</div>
+        <a href="/alarm/index" class="nav-item {% block nav_alarm %}{% endblock %}" title="{{ T.nav_alarm|default:'报警管理' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg></span><span class="nav-label">{{ T.nav_alarm|default:'报警管理' }}</span>
+        </a>
+        <a href="/alarm/notifications" class="nav-item {% block nav_alarm_notify %}{% endblock %}" title="通知设置">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v12H5.17L4 17.17V4z"/><path d="M8 8h8M8 12h5"/></svg></span><span class="nav-label">通知设置</span>
+        </a>
+        <a href="/alarm/dashboard" class="nav-item {% block nav_alarm_stats %}{% endblock %}" title="{{ T.nav_alarm_stats|default:'统计看板' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg></span><span class="nav-label">{{ T.nav_alarm_stats|default:'统计看板' }}</span>
+        </a>
+
+        <div class="nav-group-title">{{ T.nav_system|default:'系统' }}</div>
+        <a href="/user/index" class="nav-item {% block nav_user %}{% endblock %}" title="{{ T.nav_users|default:'用户管理' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></span><span class="nav-label">{{ T.nav_users|default:'用户管理' }}</span>
+        </a>
+        <a href="/system/config" class="nav-item {% block nav_config %}{% endblock %}" title="{{ T.nav_config|default:'启动配置' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span><span class="nav-label">{{ T.nav_config|default:'启动配置' }}</span>
+        </a>
+        <a href="/system/logs" class="nav-item {% block nav_logs %}{% endblock %}" title="运行日志">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/><line x1="8" y1="8" x2="16" y2="8"/><line x1="8" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="13" y2="16"/></svg></span><span class="nav-label">运行日志</span>
+        </a>
+        <a href="/version/index" class="nav-item {% block nav_about %}{% endblock %}" title="{{ T.nav_about|default:'关于系统' }}">
+            <span class="nav-icon"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></span><span class="nav-label">{{ T.nav_about|default:'关于系统' }}</span>
+        </a>
+    </nav>
+    <div class="sidebar-footer">
+        {% if settings.is_show_author and settings.author %}
+        {% if settings.author_link %}
+        <a href="{{ settings.author_link }}" target="_blank" rel="noopener">{{ settings.author }}</a>
+        {% else %}
+        <span>{{ settings.author }}</span>
+        {% endif %}
+        {% endif %}
+    </div>
+</aside>
+
+<!-- ========== 移动端遮罩层 ========== -->
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+<!-- ========== 主内容区 ========== -->
+<div class="main">
+    <!-- 顶栏 -->
+    <header class="topbar {% block topbar_class %}{% endblock %}">
+        <div class="topbar-left">
+            <button type="button" class="sidebar-mobile-toggle" id="sidebarMobileToggle"
+                    aria-label="{{ T.sidebar_open|default:'打开侧边栏' }}" title="{{ T.sidebar_open|default:'打开侧边栏' }}">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+            </button>
+            {% block topbar_left %}
+            <span class="topbar-title">{% block page_title %}{% endblock %}</span>
+            {% endblock %}
+        </div>
+        <div class="topbar-right">
+            {% block topbar_tools %}{% endblock %}
+            <!-- 实时指标：主机网速 / 解码 / 推理吞吐 -->
+            <div id="topbarMetrics" class="topbar-metrics"
+                 title="{{ T.topbar_metric_title|default:'Live metrics: host network / decode / inference' }}">
+                <span class="tm-scope">{{ T.topbar_metric_scope|default:'All' }}</span>
+                <span class="tm-sep tm-scope-sep"></span>
+                <span class="tm-item tm-net">
+                    <span class="tm-dir">↓</span><span id="tmNetDown">--</span>
+                </span>
+                <span class="tm-item tm-net">
+                    <span class="tm-dir">↑</span><span id="tmNetUp">--</span>
+                </span>
+                <span class="tm-sep"></span>
+                <span class="tm-item">
+                    <span class="tm-label">{{ T.topbar_metric_decode|default:'Decode' }}</span><b id="tmDecodeValue">--</b><span class="tm-unit">fps</span>
+                </span>
+                <span class="tm-item tm-primary">
+                    <span class="tm-label">{{ T.topbar_metric_infer|default:'Infer' }}</span><b id="tmInferValue">--</b><span class="tm-unit">img/s</span>
+                    <span class="tm-meta" id="tmInferMeta"></span>
+                </span>
+            </div>
+            <!-- 通知中心：推流/拉流/解码/推理异常 -->
+            <div class="notice-center" id="noticeCenter">
+                <button type="button" class="notice-bell" id="noticeBell"
+                        title="{{ T.notice_center|default:'通知中心' }}"
+                        aria-label="{{ T.notice_center|default:'通知中心' }}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 1 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/></svg>
+                    <span class="notice-badge" id="noticeBadge" hidden>0</span>
+                </button>
+                <div class="notice-panel" id="noticePanel" hidden>
+                    <div class="notice-head">
+                        <b>{{ T.notice_center|default:'通知中心' }}</b>
+                        <span class="notice-summary" id="noticeSummary"></span>
+                        <button type="button" class="notice-readall" id="noticeReadAll">{{ T.notice_read_all|default:'全部已读' }}</button>
+                    </div>
+                    <div class="notice-list" id="noticeList"></div>
+                    <div class="notice-empty" id="noticeEmpty">{{ T.notice_empty|default:'当前没有异常，一切正常' }}</div>
+                </div>
+            </div>
+            <div class="notice-toasts" id="noticeToasts"></div>
+            <!-- 语言切换 -->
+            <div class="lang-switch">
+                <div class="lang-switch-btn" onclick="toggleDropdown('.lang-switch-dropdown')">
+                    <span>🌐</span>
+                    <span id="currentLangName">
+                        {% for lang in T_SETTINGS_LANGUAGES %}
+                            {% if lang.code == T_SELECTED_LANG %}{{ lang.name }}{% endif %}
+                        {% endfor %}
+                    </span>
+                    <span style="font-size:10px">▾</span>
+                </div>
+                <div class="lang-switch-dropdown">
+                    {% for lang in T_SETTINGS_LANGUAGES %}
+                    <div class="lang-item {% if lang.code == T_SELECTED_LANG %}active{% endif %}"
+                         onclick="switchLang('{{ lang.code }}')">{{ lang.name }}</div>
+                    {% endfor %}
+                </div>
+            </div>
+            <!-- 用户菜单 -->
+            <div class="user-menu">
+                <div class="user-menu-btn" onclick="toggleDropdown('.user-dropdown')">
+                    <div class="user-avatar">{{ current_user.username|default:"A"|slice:":1"|upper }}</div>
+                    <span class="user-name">{{ current_user.username|default:"admin" }}</span>
+                    <span style="font-size:10px;color:var(--c-text-tertiary)">▾</span>
+                </div>
+                <div class="user-dropdown">
+                    <div class="dropdown-item" onclick="location.href='/logout'">
+                        <span>⏻</span><span>{{ T.btn_logout|default:'退出登录' }}</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- 内容区 -->
+    <main class="content {% block content_class %}{% endblock %}">
+        <div class="content-wrap">
+            {% block content %}{% endblock %}
+        </div>
+    </main>
+</div>
+
+<script>
+// 语言字典
+var T = {{ T_JSON|safe }};
+var T_SELECTED_LANG = "{{ T_SELECTED_LANG }}";
+</script>
+<script src="{% static 'lib/js/app.js' %}?v=20261127-r1"></script>
+<script src="{% static 'lib/js/player-watchdog.js' %}?v=20261125-wd2"></script>
+<script src="{% static 'lib/js/topbar-metrics.js' %}?v=20261125-metrics2"></script>
+<script src="{% static 'lib/js/notice-center.js' %}?v=20261127-notice2"></script>
+{% block extra_js %}{% endblock %}
+</body>
+</html>

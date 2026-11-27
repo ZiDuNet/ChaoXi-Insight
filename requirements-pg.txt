@@ -1,0 +1,3 @@
+# PostgreSQL 驱动（可选）。仅当 CHAOXI_DB_ENGINE=postgresql 时需要安装，
+# 默认 SQLite 部署不必安装，避免给一体机增加无用体积。
+psycopg[binary]==3.3.9

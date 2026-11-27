@@ -1,0 +1,14 @@
+prefix=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp
+exec_prefix=${prefix}
+libdir=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp/lib
+includedir=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp/include
+
+Name: libavfilter
+Description: FFmpeg audio/video filtering library
+Version: 8.44.100
+Requires: 
+Requires.private: libswscale >= 6.7.100, libavutil >= 57.28.100
+Conflicts:
+Libs: -L${libdir}  -lavfilter 
+Libs.private: -pthread -lm -latomic
+Cflags: -I${includedir}

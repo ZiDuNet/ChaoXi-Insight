@@ -1,0 +1,14 @@
+prefix=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp
+exec_prefix=${prefix}
+libdir=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp/lib
+includedir=/home/linaro/cx-ws-vibecam/tools/ffmpeg-rkmpp/include
+
+Name: libpostproc
+Description: FFmpeg postprocessing library
+Version: 56.6.100
+Requires: 
+Requires.private: libavutil >= 57.28.100
+Conflicts:
+Libs: -L${libdir}  -lpostproc 
+Libs.private: -lm -latomic
+Cflags: -I${includedir}

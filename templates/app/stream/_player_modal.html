@@ -1,0 +1,44 @@
+<div class="modal-overlay pm-overlay" id="streamPlayerModal">
+    <div class="modal pm-modal">
+        <div class="modal-header">
+            <span class="modal-title">视频播放<span id="streamPlayerName"></span></span>
+            <span class="modal-head-acts">
+                <button type="button" class="pm-head-btn" id="pmFullscreenBtn" onclick="togglePlayerFullscreen()">全屏</button>
+                <a class="modal-newtab" id="streamPlayerNewTab" href="#" target="_blank" rel="noopener">独立页面</a>
+                <button class="modal-close" onclick="closePlayerModal()">&times;</button>
+            </span>
+        </div>
+        <div class="pm-body">
+            <div class="pm-main">
+                <div class="pm-stage" id="pmStage">
+                    <div id="pmVideo" class="pm-video"></div>
+                    <div class="pm-overlay-tip" id="pmOverlay">正在加载视频流…</div>
+                    {% if settings.player_watermark %}
+                    <div class="pm-watermark">{{ settings.player_watermark|escape }}</div>
+                    {% endif %}
+                </div>
+                <div class="pm-bar">
+                    <div class="pm-chips" id="pmChips"></div>
+                    <div class="pm-actions">
+                        <button type="button" class="btn btn-sm" onclick="stopPlayerModal()">停止</button>
+                        <button type="button" class="btn btn-sm btn-primary" onclick="playPlayerModal()">播放</button>
+                    </div>
+                </div>
+            </div>
+            <aside class="pm-side">
+                <div class="pm-side-block">
+                    <div class="pm-side-title">分发地址</div>
+                    <div class="pm-urls" id="pmUrls">
+                        <div class="pm-empty">加载中…</div>
+                    </div>
+                </div>
+                <div class="pm-side-block">
+                    <div class="pm-side-title">参数信息</div>
+                    <div class="pm-params" id="pmParams">
+                        <div class="pm-empty">加载中…</div>
+                    </div>
+                </div>
+            </aside>
+        </div>
+    </div>
+</div>

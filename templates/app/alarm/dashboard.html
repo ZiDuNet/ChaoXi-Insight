@@ -1,0 +1,715 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}{{ T.nav_alarm_stats|default:'统计看板' }} - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_alarm_stats %}active{% endblock %}
+{% block topbar_left %}
+<span class="topbar-title"> {{ T.nav_alarm_stats|default:'统计看板' }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="dashb-tabs">
+  <button type="button" class="dashb-tab active" data-tab="alarm" onclick="switchDashTab('alarm')">报警分析</button>
+  <button type="button" class="dashb-tab" data-tab="traffic" onclick="switchDashTab('traffic')">通行统计</button>
+</div>
+
+<div class="dashb-page" id="tabAlarm">
+
+  <!-- ============== 核心指标 ============== -->
+  <div class="stat-grid">
+    <a href="/alarm/index" class="stat-card">
+      <div class="stat-label">{{ T.stats_today|default:'今日报警' }}<span class="metric-help" title="今日 00:00 至当前创建的报警条数">?</span></div>
+      <div class="stat-value"><span id="statToday">--</span><span class="stat-unit">{{ T.stats_unit|default:'条' }}</span></div>
+      <div class="stat-foot"><span id="statDelta">--</span> {{ T.stats_vs_yesterday|default:'较昨日' }}</div>
+    </a>
+    <a href="/alarm/index" class="stat-card">
+      <div class="stat-label" id="statWindowLabel">{{ T.stats_week|default:'近7天报警' }}<span class="metric-help" title="统计窗口内创建的报警条数；切换趋势区间时口径同步变化">?</span></div>
+      <div class="stat-value"><span id="statWindow">--</span><span class="stat-unit">{{ T.stats_unit|default:'条' }}</span></div>
+      <div class="stat-foot" id="statWindowFoot">{{ T.stats_week_foot|default:'最近一周' }}</div>
+    </a>
+    <a href="/alarm/index" class="stat-card">
+      <div class="stat-label">{{ T.stats_total|default:'累计报警' }}<span class="metric-help" title="数据库全部历史报警条数，包含测试数据；与近7天相同说明没有更早的记录">?</span></div>
+      <div class="stat-value"><span id="statTotal">--</span><span class="stat-unit">{{ T.stats_unit|default:'条' }}</span></div>
+      <div class="stat-foot">{{ T.stats_total_foot|default:'历史总数' }}</div>
+    </a>
+    <a href="/stream/index" class="stat-card">
+      <div class="stat-label">{{ T.stats_streams|default:'涉及摄像头' }}</div>
+      <div class="stat-value"><span id="statStreams">--</span><span class="stat-unit">{{ T.stat_unit_stream|default:'路' }}</span></div>
+      <div class="stat-foot" id="statAvg">{{ T.stats_streams_foot|default:'产生过报警' }}</div>
+    </a>
+  </div>
+
+  <!-- ============== 质量指标 ============== -->
+  <div class="quality-strip">
+    <div class="quality-item">
+      <span class="quality-label">{{ T.stats_active_streams|default:'窗口内活跃摄像头' }}</span>
+      <span class="quality-value" id="qActive">--</span>
+    </div>
+    <div class="quality-item">
+      <span class="quality-label">{{ T.stats_avg_per_stream|default:'平均每路报警' }}</span>
+      <span class="quality-value" id="qAvg">--</span>
+    </div>
+    <div class="quality-item">
+      <span class="quality-label">{{ T.stats_peak_hour|default:'高峰时段' }}</span>
+      <span class="quality-value" id="qPeak">--</span>
+    </div>
+    <div class="quality-item">
+      <span class="quality-label">{{ T.stats_false_rate|default:'大模型判否率' }}<span class="metric-help" title="大模型复核判定不成立的条数 ÷ 已完成大模型复核的条数，用于衡量误报抑制效果">?</span></span>
+      <span class="quality-value" id="qFalse">--</span>
+    </div>
+    <div class="quality-item">
+      <span class="quality-label">{{ T.stats_review_rate|default:'人工复核率' }}<span class="metric-help" title="已人工确认或排除的报警 ÷ 全部报警，用于衡量人工介入强度">?</span></span>
+      <span class="quality-value" id="qReview">--</span>
+    </div>
+  </div>
+
+  <!-- ============== 报警趋势 ============== -->
+  <div class="card" style="margin-top:16px">
+    <div class="card-header">
+      <span class="card-title">{{ T.stats_trend|default:'报警趋势' }}</span>
+      <span class="card-extra">
+        <span class="range-switch">
+          <button type="button" class="range-btn active" data-days="7">{{ T.stats_range_7|default:'近7天' }}</button>
+          <button type="button" class="range-btn" data-days="30">{{ T.stats_range_30|default:'近30天' }}</button>
+        </span>
+      </span>
+    </div>
+    <div class="card-body">
+      <div id="trendChart" class="chart-box chart-box-lg"></div>
+    </div>
+  </div>
+
+  <!-- ============== 类型 + 时段 ============== -->
+  <div class="grid-2col">
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_by_type|default:'报警类型分布' }}</span></div>
+      <div class="card-body"><div id="typeChart" class="chart-box"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_by_hour|default:'24 小时报警分布' }}</span></div>
+      <div class="card-body"><div id="hourChart" class="chart-box"></div></div>
+    </div>
+  </div>
+
+  <!-- ============== 热力图 ============== -->
+  <div class="card" style="margin-top:16px">
+    <div class="card-header">
+      <span class="card-title">{{ T.stats_heatmap|default:'报警时段热力图（星期 × 小时）' }}</span>
+      <span class="card-extra" id="heatHint"></span>
+    </div>
+    <div class="card-body"><div id="heatChart" class="chart-box"></div></div>
+  </div>
+
+  <!-- ============== TOP 摄像头 / 区域 ============== -->
+  <div class="grid-2col">
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_top_streams|default:'报警 TOP 摄像头' }}</span></div>
+      <div class="card-body"><div id="streamChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_top_zones|default:'报警区域 TOP' }}</span></div>
+      <div class="card-body"><div id="zoneChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+  </div>
+
+  <!-- ============== 业务算法 / 校验复核 ============== -->
+  <div class="grid-2col">
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_top_biz|default:'业务算法报警 TOP' }}</span></div>
+      <div class="card-body"><div id="bizChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">{{ T.stats_status|default:'校验与复核状态' }}</span></div>
+      <div class="card-body"><div id="statusChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+  </div>
+
+  <div class="dashb-tip" id="capTip" style="display:none;">
+    {{ T.stats_sampled|default:'数据量较大，区域/算法分布基于窗口内前 8 万条报警统计。' }}
+  </div>
+
+</div>
+
+<div class="dashb-page" id="tabTraffic" style="display:none">
+  <div class="stat-grid">
+    <div class="stat-card">
+      <div class="stat-label">进入</div>
+      <div class="stat-value"><span id="trafficIn">--</span><span class="stat-unit">次</span></div>
+      <div class="stat-foot" id="trafficRangeText">今日</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">离开</div>
+      <div class="stat-value"><span id="trafficOut">--</span><span class="stat-unit">次</span></div>
+      <div class="stat-foot">按规则统计方向过滤</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">净流入</div>
+      <div class="stat-value"><span id="trafficNet">--</span><span class="stat-unit">次</span></div>
+      <div class="stat-foot">进入 - 离开</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">统计规则</div>
+      <div class="stat-value"><span id="trafficRules">--</span><span class="stat-unit">条</span></div>
+      <div class="stat-foot">当前有通行数据的规则</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-header">
+      <span class="card-title">通行趋势</span>
+      <span class="card-extra">
+        <select id="trafficLabel" class="traffic-select" onchange="loadTraffic()">
+          <option value="">全部类别</option>
+        </select>
+        <span class="range-switch" id="trafficRange">
+          <button type="button" class="range-btn active" data-range="today">今日</button>
+          <button type="button" class="range-btn" data-range="yesterday">昨日</button>
+          <button type="button" class="range-btn" data-range="7d">近7天</button>
+          <button type="button" class="range-btn" data-range="30d">近30天</button>
+        </span>
+        <button type="button" class="btn btn-sm" onclick="exportTraffic()">导出 CSV</button>
+      </span>
+    </div>
+    <div class="card-body"><div id="trafficHourChart" class="chart-box chart-box-lg"></div></div>
+  </div>
+
+  <div class="grid-2col">
+    <div class="card">
+      <div class="card-header"><span class="card-title">摄像头排行</span></div>
+      <div class="card-body"><div id="trafficStreamChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+    <div class="card">
+      <div class="card-header"><span class="card-title">区域排行</span></div>
+      <div class="card-body"><div id="trafficZoneChart" class="chart-box chart-box-tall"></div></div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-header"><span class="card-title">规则明细</span></div>
+    <div class="card-body"><div id="trafficRuleTable" style="font-size:12.5px;color:#4b5563"></div></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_head %}
+<style>
+.dashb-page { max-width: 1440px; margin: 0 auto; padding-bottom: 24px; }
+.dashb-tabs { max-width: 1440px; margin: 0 auto 12px; display: flex; gap: 6px; }
+.dashb-tab { border: 1px solid #e5e7eb; background: #fff; color: #6b7280; border-radius: 8px;
+  padding: 7px 16px; font-size: 13px; cursor: pointer; }
+.dashb-tab.active { background: #169F85; border-color: #169F85; color: #fff; }
+.traffic-select { border: 1px solid #e5e7eb; border-radius: 6px; padding: 4px 8px; font-size: 12px; color: #374151; }
+.dashb-page .stat-grid { grid-template-columns: repeat(4, 1fr); }
+@media (max-width: 960px) { .dashb-page .stat-grid { grid-template-columns: repeat(2, 1fr); } }
+.stat-foot { margin-top: 8px; font-size: 12px; color: #9ca3af; }
+.grid-2col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+@media (max-width: 960px) { .grid-2col { grid-template-columns: 1fr; } }
+.card-extra { display: inline-flex; align-items: center; gap: 8px; }
+.chart-box { width: 100%; height: 260px; }
+.chart-box-lg { height: 300px; }
+.chart-box-tall { height: 300px; }
+.dashb-tip { margin-top: 12px; font-size: 12px; color: #94a3b8; text-align: center; }
+
+/* 质量指标条 */
+.quality-strip {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 1px;
+  margin-top: 12px;
+  background: #e2e8f0;
+  border: 1px solid #e2e8f0;
+  border-radius: 6px;
+  overflow: hidden;
+}
+.quality-item {
+  background: #fff;
+  padding: 10px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.quality-label { font-size: 12px; color: #6b7280; }
+.metric-help { display: inline-flex; align-items: center; justify-content: center; width: 14px; height: 14px;
+  margin-left: 4px; border-radius: 50%; border: 1px solid #cbd5e1; color: #94a3b8; font-size: 10px;
+  line-height: 1; cursor: help; vertical-align: 1px; }
+.metric-help:hover { border-color: #169F85; color: #169F85; }
+.quality-value { font-size: 17px; font-weight: 600; color: #1f2937; font-family: 'Consolas','Courier New',monospace; }
+@media (max-width: 960px) { .quality-strip { grid-template-columns: repeat(2, 1fr); } }
+
+/* 范围切换 */
+.range-switch { display: inline-flex; border: 1px solid #e2e8f0; border-radius: 6px; overflow: hidden; }
+.range-btn { padding: 5px 12px; font-size: 12px; background: #fff; color: #64748b; border: none; cursor: pointer; transition: .15s; }
+.range-btn + .range-btn { border-left: 1px solid #e2e8f0; }
+.range-btn:hover { color: #169F85; }
+.range-btn.active { background: #169F85; color: #fff; }
+.up { color: #dc2626; }
+.down { color: #16a34a; }
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'lib/js/echarts.min.js' %}?v=5.5.1"></script>
+<script>
+var PALETTE = ['#169F85', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9', '#14b8a6', '#64748b'];
+var g_days = 7;
+var charts = {};
+var WEEKDAYS = ['周一', '周二', '周三', '周四', '周五', '周六', '周日'];
+
+function _t(k, d) { return (window.T && window.T[k]) || d; }
+function num(v) { return (v == null || isNaN(v)) ? 0 : v; }
+
+function chartOf(id) {
+  var el = document.getElementById(id);
+  if (!el) return null;
+  if (!charts[id]) {
+    charts[id] = echarts.init(el, null, { renderer: 'canvas' });
+  }
+  return charts[id];
+}
+
+function emptyOption(text) {
+  return {
+    title: { text: text || _t('stats_no_data', '暂无报警数据'), left: 'center', top: 'middle',
+             textStyle: { color: '#9ca3af', fontSize: 13, fontWeight: 'normal' } }
+  };
+}
+
+function baseGrid(extra) {
+  var g = { left: 48, right: 24, top: 40, bottom: 34, containLabel: false };
+  if (extra) { for (var k in extra) g[k] = extra[k]; }
+  return g;
+}
+
+/* ============ 趋势：柱状总数 + 折线判否 ============ */
+function renderTrend(d) {
+  var c = chartOf('trendChart');
+  if (!c) return;
+  var trend = d.trend || [];
+  var total = 0;
+  trend.forEach(function (p) { total += num(p.count); });
+  if (!trend.length || total === 0) { c.setOption(emptyOption(), true); return; }
+  c.setOption({
+    color: PALETTE,
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    legend: { data: [_t('stats_total_alarm', '报警总数'), _t('stats_ai_rejected', '大模型判否')],
+              right: 12, top: 4, itemWidth: 12, itemHeight: 8, textStyle: { fontSize: 12, color: '#64748b' } },
+    grid: baseGrid({ right: 40, top: 46 }),
+    xAxis: {
+      type: 'category',
+      data: trend.map(function (p) { return p.date; }),
+      axisLine: { lineStyle: { color: '#e2e8f0' } },
+      axisTick: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 11, interval: trend.length > 15 ? 2 : 0 }
+    },
+    yAxis: {
+      type: 'value', minInterval: 1,
+      axisLabel: { color: '#94a3b8', fontSize: 11 },
+      splitLine: { lineStyle: { color: '#f1f5f9' } }
+    },
+    series: [
+      {
+        name: _t('stats_total_alarm', '报警总数'), type: 'bar', barMaxWidth: 22,
+        data: trend.map(function (p) { return num(p.count); }),
+        itemStyle: {
+          borderRadius: [4, 4, 0, 0],
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: 'rgba(22,159,133,.85)' },
+            { offset: 1, color: 'rgba(22,159,133,.25)' }
+          ])
+        }
+      },
+      {
+        name: _t('stats_ai_rejected', '大模型判否'), type: 'line', smooth: true, symbolSize: 6,
+        data: trend.map(function (p) { return num(p.rejected); }),
+        lineStyle: { width: 2 },
+        itemStyle: { color: '#ef4444' }
+      }
+    ]
+  }, true);
+}
+
+/* ============ 类型分布 ============ */
+function renderType(list) {
+  var c = chartOf('typeChart');
+  if (!c) return;
+  list = (list || []).filter(function (x) { return num(x.count) > 0; });
+  if (!list.length) { c.setOption(emptyOption(), true); return; }
+  c.setOption({
+    color: PALETTE,
+    tooltip: { trigger: 'item', formatter: '{b}<br/>{c} 条 ({d}%)' },
+    legend: { type: 'scroll', orient: 'vertical', right: 8, top: 'middle',
+              itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 12, color: '#64748b' } },
+    series: [{
+      type: 'pie', radius: ['46%', '72%'], center: ['38%', '52%'],
+      avoidLabelOverlap: true,
+      itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 3 },
+      label: { show: false },
+      emphasis: { label: { show: true, fontSize: 13, fontWeight: 600, formatter: '{b}\n{d}%' } },
+      data: list.map(function (x) { return { name: x.name, value: num(x.count) }; })
+    }]
+  }, true);
+}
+
+/* ============ 24 小时分布 ============ */
+function renderHour(list) {
+  var c = chartOf('hourChart');
+  if (!c) return;
+  list = list || [];
+  if (!list.length) { c.setOption(emptyOption(), true); return; }
+  var max = Math.max.apply(null, list.map(function (x) { return num(x.count); }));
+  if (max === 0) { c.setOption(emptyOption(), true); return; }
+  c.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: '{b}<br/>{c} 条' },
+    grid: baseGrid({ top: 24, bottom: 28 }),
+    xAxis: {
+      type: 'category',
+      data: list.map(function (x) { return x.hour; }),
+      axisLabel: { color: '#94a3b8', fontSize: 10, formatter: function (v) { return (v % 3 === 0) ? ('0' + v).slice(-2) : ''; } },
+      axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false }
+    },
+    yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#94a3b8', fontSize: 11 },
+             splitLine: { lineStyle: { color: '#f1f5f9' } } },
+    series: [{
+      type: 'bar', barMaxWidth: 16,
+      data: list.map(function (x) {
+        return { value: num(x.count),
+                 itemStyle: { color: num(x.count) === max ? '#169F85' : 'rgba(22,159,133,.55)', borderRadius: [3, 3, 0, 0] } };
+      })
+    }]
+  }, true);
+}
+
+/* ============ 星期 × 小时热力图 ============ */
+function renderHeat(rows) {
+  var c = chartOf('heatChart');
+  if (!c) return;
+  rows = rows || [];
+  var max = 0;
+  rows.forEach(function (r) { if (num(r[2]) > max) max = num(r[2]); });
+  if (!rows.length || max === 0) { c.setOption(emptyOption(), true); return; }
+  c.setOption({
+    tooltip: {
+      position: 'top',
+      formatter: function (p) { return WEEKDAYS[p.value[1]] + ' ' + (p.value[0] < 10 ? '0' : '') + p.value[0] + ':00<br/>' + p.value[2] + ' 条'; }
+    },
+    grid: { left: 56, right: 72, top: 16, bottom: 44 },
+    xAxis: {
+      type: 'category', data: Array.apply(null, Array(24)).map(function (_, i) { return i; }),
+      splitArea: { show: true }, axisTick: { show: false },
+      axisLabel: { color: '#94a3b8', fontSize: 10, formatter: function (v) { return (v % 3 === 0) ? (v + '时') : ''; } }
+    },
+    yAxis: {
+      type: 'category', data: WEEKDAYS, splitArea: { show: true }, axisTick: { show: false },
+      axisLabel: { color: '#64748b', fontSize: 11 }
+    },
+    visualMap: {
+      min: 0, max: max, calculable: true, orient: 'vertical', right: 8, top: 'middle',
+      itemWidth: 12, itemHeight: 90, textStyle: { color: '#94a3b8', fontSize: 11 },
+      inRange: { color: ['#f0fdfa', '#99f6e4', '#2dd4bf', '#169F85', '#0f766e'] }
+    },
+    series: [{
+      type: 'heatmap', data: rows,
+      itemStyle: { borderColor: '#fff', borderWidth: 1, borderRadius: 2 },
+      emphasis: { itemStyle: { shadowBlur: 6, shadowColor: 'rgba(0,0,0,.25)' } }
+    }]
+  }, true);
+}
+
+/* ============ 横向条形（摄像头/区域/算法） ============ */
+function renderRank(id, list, color, unit) {
+  var c = chartOf(id);
+  if (!c) return;
+  list = (list || []).filter(function (x) { return num(x.count) > 0; }).slice(0, 8);
+  if (!list.length) { c.setOption(emptyOption(), true); return; }
+  list = list.slice().reverse();
+  c.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, formatter: '{b}<br/>{c} ' + (unit || '条') },
+    grid: { left: 8, right: 46, top: 12, bottom: 12, containLabel: true },
+    xAxis: { type: 'value', minInterval: 1, axisLabel: { show: false }, splitLine: { show: false } },
+    yAxis: {
+      type: 'category',
+      data: list.map(function (x) { return x.name; }),
+      axisTick: { show: false }, axisLine: { show: false },
+      axisLabel: { color: '#475569', fontSize: 11, width: 150, overflow: 'truncate' }
+    },
+    series: [{
+      type: 'bar', barMaxWidth: 16,
+      label: { show: true, position: 'right', color: '#1f2937', fontSize: 11, fontWeight: 600 },
+      itemStyle: { color: color || '#169F85', borderRadius: [0, 4, 4, 0] },
+      data: list.map(function (x) { return num(x.count); })
+    }]
+  }, true);
+}
+
+/* ============ 校验 / 复核状态 ============ */
+function renderStatus(verification, review) {
+  var c = chartOf('statusChart');
+  if (!c) return;
+  var groups = [
+    { name: _t('stats_verification', '大模型校验'), items: verification || [] },
+    { name: _t('stats_review', '人工复核'), items: review || [] }
+  ];
+  var statusColor = { '校验通过': '#169F85', '待校验': '#f59e0b', '校验判否': '#ef4444', '无需校验': '#cbd5e1',
+                      '待复核': '#f59e0b', '已确认': '#169F85', '已忽略': '#94a3b8', '无需复核': '#cbd5e1' };
+  var names = [];
+  groups.forEach(function (g) {
+    g.items.forEach(function (x) {
+      if (num(x.count) > 0 && names.indexOf(x.name) < 0) names.push(x.name);
+    });
+  });
+  if (!names.length) { c.setOption(emptyOption(), true); return; }
+  var totals = groups.map(function (g) {
+    return g.items.reduce(function (s, x) { return s + num(x.count); }, 0);
+  });
+  var raw = groups.map(function (g) {
+    var map = {};
+    g.items.forEach(function (x) { map[x.name] = num(x.count); });
+    return map;
+  });
+  var series = names.map(function (name, i) {
+    return {
+      name: name, type: 'bar', stack: 'total', barMaxWidth: 30,
+      itemStyle: { color: statusColor[name] || PALETTE[i % PALETTE.length] },
+      label: {
+        show: true, color: '#fff', fontSize: 10, fontWeight: 600,
+        formatter: function (p) { return p.value >= 8 ? (p.value + '%') : ''; }
+      },
+      data: groups.map(function (g, gi) {
+        var value = raw[gi][name] || 0;
+        return totals[gi] ? Math.round(value / totals[gi] * 1000) / 10 : 0;
+      })
+    };
+  });
+  c.setOption({
+    tooltip: {
+      trigger: 'axis', axisPointer: { type: 'shadow' },
+      formatter: function (params) {
+        if (!params || !params.length) return '';
+        var gi = params[0].dataIndex;
+        var lines = [groups[gi].name + ' · 共 ' + totals[gi] + ' 条'];
+        params.forEach(function (p) {
+          var count = raw[gi][p.seriesName] || 0;
+          if (count > 0) lines.push(p.marker + p.seriesName + '：' + count + ' 条（' + p.value + '%）');
+        });
+        return lines.join('<br/>');
+      }
+    },
+    legend: {
+      type: 'scroll', top: 2, left: 'center',
+      itemWidth: 10, itemHeight: 10, textStyle: { fontSize: 11, color: '#64748b' }
+    },
+    grid: { left: 8, right: 20, top: 34, bottom: 8, containLabel: true },
+    xAxis: { type: 'value', max: 100, show: false },
+    yAxis: {
+      type: 'category', data: groups.map(function (g) { return g.name; }),
+      axisTick: { show: false }, axisLine: { show: false },
+      axisLabel: { color: '#475569', fontSize: 12 }
+    },
+    series: series
+  }, true);
+}
+
+function fmtDelta(v) {
+  if (v === null || v === undefined) return '<span class="up">--</span>';
+  var cls = v > 0 ? 'up' : (v < 0 ? 'down' : '');
+  var sign = v > 0 ? '+' : '';
+  return '<span class="' + cls + '">' + sign + v + '%</span>';
+}
+
+/* ============ 加载 ============ */
+function loadStats(days) {
+  if (days) g_days = days;
+  Api.get('/alarm/openStats', { days: g_days }).then(function (res) {
+    if (!res || res.code !== 1000) {
+      showToast((res && res.msg) || _t('msg_failed', '加载失败'), 'error');
+      return;
+    }
+    var d = res.data || {};
+    document.getElementById('statToday').textContent = d.today || 0;
+    document.getElementById('statDelta').innerHTML = fmtDelta(d.delta_today);
+    document.getElementById('statWindow').textContent = d.window_total || 0;
+    document.getElementById('statWindowLabel').textContent =
+      (g_days >= 30 ? _t('stats_month', '近30天报警') : _t('stats_week', '近7天报警'));
+    document.getElementById('statWindowFoot').textContent =
+      (g_days >= 30 ? _t('stats_month_foot', '最近一月') : _t('stats_week_foot', '最近一周'));
+    document.getElementById('statTotal').textContent = d.total || 0;
+    document.getElementById('statStreams').textContent = d.stream_count || 0;
+    document.getElementById('statAvg').textContent =
+      _t('stats_avg_per_stream', '平均每路') + ' ' + (d.avg_per_stream || 0) + ' 条';
+
+    document.getElementById('qActive').textContent = (d.active_streams || 0) + ' 路';
+    document.getElementById('qAvg').textContent = (d.avg_per_stream || 0) + ' 条/路';
+    document.getElementById('qPeak').textContent = d.peak_hour ? d.peak_hour.label : '--';
+    document.getElementById('qFalse').textContent = (d.false_rate || 0) + '%';
+    document.getElementById('qReview').textContent = (d.review_rate || 0) + '%';
+
+    document.getElementById('heatHint').textContent =
+      (g_days >= 30 ? _t('stats_last_30d', '近30天') : _t('stats_last_7d', '近7天'));
+    var capTip = document.getElementById('capTip');
+    if (capTip) capTip.style.display = d.breakdown_capped ? 'block' : 'none';
+
+    renderTrend(d);
+    renderType(d.by_type);
+    renderHour(d.by_hour);
+    renderHeat(d.heatmap);
+    renderRank('streamChart', d.top_streams, '#169F85');
+    renderRank('zoneChart', d.top_zones, '#3b82f6');
+    renderRank('bizChart', d.top_biz, '#8b5cf6');
+    renderStatus(d.by_verification, d.by_review);
+  }).catch(function () {
+    showToast(_t('msg_network_error', '网络错误'), 'error');
+  });
+}
+
+document.querySelectorAll('#tabAlarm .range-btn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#tabAlarm .range-btn').forEach(function (x) { x.classList.remove('active'); });
+    this.classList.add('active');
+    loadStats(parseInt(this.getAttribute('data-days'), 10));
+  });
+});
+
+/* ============ 通行统计 ============ */
+var g_trafficRange = 'today';
+
+function switchDashTab(name) {
+  document.querySelectorAll('.dashb-tab').forEach(function (b) {
+    b.classList.toggle('active', b.getAttribute('data-tab') === name);
+  });
+  document.getElementById('tabAlarm').style.display = name === 'alarm' ? '' : 'none';
+  document.getElementById('tabTraffic').style.display = name === 'traffic' ? '' : 'none';
+  if (name === 'traffic') loadTraffic();
+  setTimeout(function () {
+    Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].resize(); });
+  }, 30);
+}
+
+document.querySelectorAll('#trafficRange .range-btn').forEach(function (b) {
+  b.addEventListener('click', function () {
+    document.querySelectorAll('#trafficRange .range-btn').forEach(function (x) { x.classList.remove('active'); });
+    this.classList.add('active');
+    g_trafficRange = this.getAttribute('data-range') || 'today';
+    loadTraffic();
+  });
+});
+
+function loadTraffic() {
+  var label = document.getElementById('trafficLabel').value;
+  Api.get('/stat/openTraffic', { range: g_trafficRange, label: label }).then(function (res) {
+    if (!res || res.code !== 1000 || !res.data) return;
+    renderTraffic(res.data);
+  }).catch(function () {
+    showToast(_t('msg_network_error', '网络错误'), 'error');
+  });
+}
+
+function renderTraffic(d) {
+  document.getElementById('trafficIn').textContent = d.total_in || 0;
+  document.getElementById('trafficOut').textContent = d.total_out || 0;
+  document.getElementById('trafficNet').textContent = d.net || 0;
+  document.getElementById('trafficRules').textContent = (d.rules || []).length;
+  var rangeText = { today: '今日', yesterday: '昨日', '7d': '近 7 天', '30d': '近 30 天', hour: '本小时' };
+  document.getElementById('trafficRangeText').textContent = rangeText[g_trafficRange] || '今日';
+
+  var select = document.getElementById('trafficLabel');
+  var current = select.value;
+  var labels = d.labels || [];
+  var options = '<option value="">全部类别</option>';
+  labels.forEach(function (item) {
+    options += '<option value="' + item.id + '">' + item.name + ' (' + item.total + ')</option>';
+  });
+  select.innerHTML = options;
+  if (current && labels.some(function (x) { return x.id === current; })) select.value = current;
+
+  var points = d.hours || [];
+  var grouped = [];
+  if (g_trafficRange === '7d' || g_trafficRange === '30d') {
+    var byDate = {};
+    points.forEach(function (p) {
+      if (!byDate[p.date]) { byDate[p.date] = { hour: p.date.slice(5), in: 0, out: 0 }; grouped.push(byDate[p.date]); }
+      byDate[p.date].in += p.in;
+      byDate[p.date].out += p.out;
+    });
+  } else {
+    grouped = points;
+  }
+  var c = chartOf('trafficHourChart');
+  if (c) {
+    if (!grouped.length) {
+      c.setOption(emptyOption('暂无通行数据'), true);
+    } else {
+      c.setOption({
+        color: ['#169F85', '#f59e0b'],
+        tooltip: { trigger: 'axis' },
+        legend: { data: ['进入', '离开'], right: 12, top: 4, itemWidth: 12, itemHeight: 8,
+                  textStyle: { fontSize: 12, color: '#64748b' } },
+        grid: baseGrid({ left: 44, right: 20, top: 40, bottom: 30 }),
+        xAxis: { type: 'category', data: grouped.map(function (p) { return p.hour; }),
+                 axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+                 axisLabel: { color: '#94a3b8', fontSize: 11,
+                              interval: grouped.length > 20 ? Math.floor(grouped.length / 12) : 0 } },
+        yAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#94a3b8', fontSize: 11 },
+                 splitLine: { lineStyle: { color: '#f1f5f9' } } },
+        series: [
+          { name: '进入', type: 'bar', stack: 'total', barMaxWidth: 18,
+            data: grouped.map(function (p) { return p.in || 0; }) },
+          { name: '离开', type: 'bar', stack: 'total', barMaxWidth: 18,
+            data: grouped.map(function (p) { return p.out || 0; }) }
+        ]
+      }, true);
+    }
+  }
+  renderTrafficRank('trafficStreamChart', d.streams || [], '#169F85');
+  renderTrafficRank('trafficZoneChart', d.zones || [], '#3b82f6');
+
+  var rows = d.rules || [];
+  if (!rows.length) {
+    document.getElementById('trafficRuleTable').innerHTML = '<span style="color:#9ca3af">暂无数据</span>';
+    return;
+  }
+  var html = '<table style="width:100%;border-collapse:collapse">'
+    + '<thead><tr style="text-align:left;color:#9ca3af;font-weight:500">'
+    + '<th style="padding:6px 4px">规则</th><th style="text-align:right">进入</th>'
+    + '<th style="text-align:right">离开</th><th style="text-align:right">合计</th></tr></thead><tbody>';
+  rows.forEach(function (item) {
+    html += '<tr style="border-top:1px solid #f1f5f9"><td style="padding:7px 4px">' + item.name + '</td>'
+      + '<td style="text-align:right">' + item.in + '</td>'
+      + '<td style="text-align:right">' + item.out + '</td>'
+      + '<td style="text-align:right;font-weight:600">' + item.total + '</td></tr>';
+  });
+  document.getElementById('trafficRuleTable').innerHTML = html + '</tbody></table>';
+}
+
+function renderTrafficRank(id, rows, color) {
+  var c = chartOf(id);
+  if (!c) return;
+  if (!rows.length) { c.setOption(emptyOption('暂无通行数据'), true); return; }
+  var top = rows.slice(0, 10).reverse();
+  c.setOption({
+    tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+    grid: { left: 8, right: 40, top: 10, bottom: 8, containLabel: true },
+    xAxis: { type: 'value', minInterval: 1, axisLabel: { color: '#94a3b8', fontSize: 11 },
+             splitLine: { lineStyle: { color: '#f1f5f9' } } },
+    yAxis: { type: 'category', data: top.map(function (x) { return x.name; }),
+             axisLine: { show: false }, axisTick: { show: false },
+             axisLabel: { color: '#475569', fontSize: 11, width: 120, overflow: 'truncate' } },
+    series: [{ type: 'bar', data: top.map(function (x) { return x.total; }), barMaxWidth: 16,
+               itemStyle: { color: color, borderRadius: [0, 3, 3, 0] },
+               label: { show: true, position: 'right', color: '#64748b', fontSize: 11 } }]
+  }, true);
+}
+
+function exportTraffic() {
+  var label = document.getElementById('trafficLabel').value;
+  window.location = '/stat/openTrafficExport?range=' + encodeURIComponent(g_trafficRange)
+    + '&label=' + encodeURIComponent(label);
+}
+
+window.addEventListener('resize', function () {
+  Object.keys(charts).forEach(function (k) { if (charts[k]) charts[k].resize(); });
+});
+
+loadStats(7);
+setInterval(function () { loadStats(g_days); }, 30000);
+</script>
+{% endblock %}

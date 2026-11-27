@@ -1,0 +1,9 @@
+{% load static %}
+<div class="view-tabs">
+    <a href="/stream/index" class="view-tab {% if view == 'list' %}active{% endif %}">摄像头列表</a>
+    <a href="/stream/online" class="view-tab {% if view == 'online' %}active{% endif %}">实时画面</a>
+    <a href="/stream/wall" class="view-tab {% if view == 'wall' %}active{% endif %}">监控墙</a>
+    <button type="button" class="view-tab ghost" onclick="streamOpenAiPreview()">AI 实时预览</button>
+    <span class="tabs-spacer"></span>
+    <span class="tabs-hint">AI 预览在弹窗中打开，不离开当前视图</span>
+</div>

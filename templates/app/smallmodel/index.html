@@ -1,0 +1,1035 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}{{ T.nav_small_models|default:'小模型管理' }} - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_small_models %}active{% endblock %}
+{% block page_title %}{{ T.nav_small_models|default:'小模型管理' }}{% endblock %}
+
+{% block extra_head %}
+<style>
+.alg-page{max-width:1200px;margin:0 auto;}
+.alg-card{background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.05);overflow:hidden;}
+.alg-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;
+  background:linear-gradient(135deg,#f8fbfa 0%,#f0f9f6 100%);border-bottom:1px solid var(--c-border-light,#eef2f5);gap:10px;flex-wrap:wrap;}
+.alg-head h3{margin:0;font-size:15px;font-weight:600;color:#2c3e50;display:flex;align-items:center;gap:8px;}
+.alg-head h3 .dot{width:8px;height:8px;border-radius:50%;background:#169F85;box-shadow:0 0 0 3px rgba(22,159,133,.15);}
+.alg-toolbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.alg-toolbar select{padding:6px 10px;font-size:12px;border:1px solid var(--c-border,#dcdfe6);border-radius:6px;background:#fff;}
+.btn{padding:7px 14px;font-size:12px;border-radius:6px;border:1px solid var(--c-border,#dcdfe6);background:#fff;cursor:pointer;}
+.btn:hover{color:#169F85;border-color:#169F85;background:#f0f9f6;}
+.btn-primary{background:linear-gradient(135deg,#14b89a 0%,#169F85 100%);color:#fff;border-color:transparent;}
+
+.alg-engines{display:flex;gap:8px;padding:12px 20px;background:#fafbfc;border-bottom:1px solid var(--c-border-light,#eef2f5);flex-wrap:wrap;align-items:center;}
+.alg-engines .lbl{font-size:11px;color:#6b7280;font-weight:600;margin-right:4px;}
+.engine-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:14px;font-size:11px;font-weight:600;border:1px solid var(--c-border,#dcdfe6);background:#fff;color:#6b7280;}
+.engine-chip .ic{width:7px;height:7px;border-radius:50%;background:#9ca3af;}
+.engine-chip.on{background:#d1fae5;color:#065f46;border-color:#a7f3d0;}
+.engine-chip.on .ic{background:#10b981;}
+.engine-chip.off{background:#fef2f2;color:#991b1b;border-color:#fecaca;}
+.engine-chip.off .ic{background:#ef4444;}
+.engine-chip .ver{font-size:10px;opacity:.7;font-weight:500;}
+
+.alg-table{width:100%;border-collapse:collapse;}
+.alg-table th,.alg-table td{padding:10px 14px;font-size:13px;text-align:left;border-bottom:1px solid #f3f4f6;}
+.alg-table th{background:#fafbfc;color:#6b7280;font-weight:600;font-size:12px;}
+.alg-table tr:hover td{background:#f9fafb;}
+.tag{display:inline-block;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:600;}
+.tag-on{background:#d1fae5;color:#065f46;}
+.tag-off{background:#f3f4f6;color:#6b7280;}
+.tag-default{background:#fef3c7;color:#92400e;}
+.tag-engine{background:#e0f2fe;color:#075985;}
+.alg-body{position:relative;min-height:360px;}
+.alg-empty{display:flex;align-items:center;justify-content:center;min-height:360px;padding:40px 20px;color:var(--c-text-tertiary,#9ca3af);font-size:14px;}
+.alg-empty .ic{margin-right:8px;font-size:22px;opacity:.45;}
+.alg-actions{display:flex;gap:6px;flex-wrap:wrap;}
+.alg-actions .btn{padding:4px 10px;font-size:11px;}
+.alg-name-cell{font-weight:600;color:#1f2937;}
+.alg-id-cell{color:#6b7280;font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap;}
+.alg-name-cell .ver{font-size:11px;color:#6b7280;font-weight:400;margin-left:6px;}
+.cell-stack{display:flex;flex-direction:column;gap:2px;line-height:1.3;}
+.cell-stack .cell-main{font-size:13px;color:#1f2937;font-weight:500;}
+.cell-stack .cell-sub{font-size:11px;color:#6b7280;}
+.alg-labels{max-width:240px;font-size:11px;color:#6b7280;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.alg-model-file{font-size:11px;color:#9ca3af;font-family:Consolas,Monaco,monospace;max-width:200px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+
+/* 模态弹框（沿用 zone 模态风格） */
+.modal-overlay{position:fixed;inset:0;z-index:400;background:rgba(15,23,42,.35);backdrop-filter:blur(4px);display:none;align-items:center;justify-content:center;padding:20px;}
+.modal-overlay.show{display:flex;}
+.modal-box{width:min(640px,96vw);max-height:92vh;background:#fff;border-radius:12px;box-shadow:0 16px 48px rgba(0,0,0,.12);border:1px solid var(--c-border,#e2e8f0);display:flex;flex-direction:column;overflow:hidden;animation:mIn .22s ease;}
+@keyframes mIn{from{opacity:0;transform:scale(.98) translateY(6px)}to{opacity:1;transform:none}}
+.modal-head{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--c-border-light,#eef2f5);background:linear-gradient(135deg,#f8fbfa 0%,#f0f9f6 100%);}
+.modal-head h3{margin:0;font-size:15px;font-weight:600;color:#2c3e50;display:flex;align-items:center;gap:8px;}
+.modal-head h3::before{content:'';width:8px;height:8px;border-radius:50%;background:#169F85;box-shadow:0 0 0 3px rgba(22,159,133,.15);}
+.modal-close{width:32px;height:32px;border:1px solid var(--c-border,#e2e8f0);border-radius:8px;background:#fff;color:#64748b;font-size:18px;line-height:1;cursor:pointer;transition:.15s;}
+.modal-close:hover{border-color:#169F85;color:#169F85;background:#f0f9f6;}
+.modal-body{padding:18px 20px;overflow:auto;flex:1;}
+.modal-foot{padding:12px 20px;border-top:1px solid var(--c-border-light,#eef2f5);display:flex;justify-content:flex-end;gap:8px;background:linear-gradient(135deg,#f8fbfa 0%,#f0f9f6 100%);}
+.form-row{margin-bottom:14px;}
+.form-row label{display:block;font-size:12px;font-weight:600;color:#6b7280;margin-bottom:5px;}
+.form-row input,.form-row select,.form-row textarea{width:100%;padding:8px 10px;font-size:13px;border:1px solid var(--c-border,#dcdfe6);border-radius:6px;background:#fff;color:#2c3e50;transition:border-color .15s,box-shadow .15s;font-family:inherit;}
+.form-row input:focus,.form-row select:focus,.form-row textarea:focus{outline:none;border-color:#169F85;box-shadow:0 0 0 2px rgba(22,159,133,.12);}
+.form-row textarea{resize:vertical;min-height:80px;font-family:Consolas,Monaco,monospace;font-size:12px;}
+.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+.form-grid .form-row{margin-bottom:0;}
+.form-grid + .form-row{margin-top:12px;}
+
+/* 上传区 */
+.upload-zone{border:2px dashed var(--c-border,#dcdfe6);border-radius:8px;padding:20px;text-align:center;cursor:pointer;transition:.15s;background:#fafbfc;}
+.upload-zone:hover{border-color:#169F85;background:#f0f9f6;}
+.upload-zone.drag{border-color:#169F85;background:#ecfdf5;}
+.upload-zone .ic{font-size:24px;color:#169F85;opacity:.5;}
+.upload-zone .tip{font-size:12px;color:#6b7280;margin-top:6px;}
+.upload-zone .filename{font-size:12px;color:#169F85;margin-top:6px;font-weight:600;word-break:break-all;}
+.upload-progress{height:4px;background:#e5e7eb;border-radius:2px;margin-top:8px;overflow:hidden;display:none;}
+.upload-progress.show{display:block;}
+.upload-progress .bar{height:100%;background:linear-gradient(90deg,#14b89a,#169F85);width:0;transition:width .2s;}
+.probe-result{margin-top:10px;padding:10px;background:#f0f9f6;border-radius:6px;font-size:12px;color:#374151;display:none;}
+.probe-result.show{display:block;}
+.probe-result .row{display:flex;justify-content:space-between;padding:2px 0;}
+.probe-result .row b{color:#169F85;font-weight:600;}
+.probe-result .err{color:#dc2626;}
+
+.btn-sm{padding:4px 10px;font-size:11px;}
+.btn-success{color:#0e7a65;border-color:#169F85;background:#ecfdf5;}
+
+/* 顶部重要提示条 */
+.tip-bar{display:none;align-items:flex-start;gap:10px;padding:12px 16px;margin:0 0 12px;border-radius:10px;font-size:13px;line-height:1.6;}
+.tip-bar.show{display:flex;}
+.tip-bar.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;}
+.tip-bar.info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;}
+.tip-bar.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;}
+.tip-bar .tip-icon{flex-shrink:0;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;}
+.tip-bar.warn .tip-icon{background:#fee2e2;color:#991b1b;}
+.tip-bar.info .tip-icon{background:#dbeafe;color:#1e40af;}
+.tip-bar.ok .tip-icon{background:#d1fae5;color:#065f46;}
+.tip-bar .tip-body{flex:1;}
+.tip-bar .tip-title{font-weight:600;margin-bottom:2px;}
+.tip-bar .tip-list{font-size:12px;margin:6px 0 0;padding-left:16px;}
+.tip-bar .tip-list li{margin:2px 0;}
+.tip-bar .tip-close{flex-shrink:0;background:none;border:none;color:inherit;cursor:pointer;font-size:16px;line-height:1;padding:2px 4px;opacity:.6;}
+.tip-bar .tip-close:hover{opacity:1;}
+
+/* 顶部模型检查结果（可折叠面板） */
+.check-panel{display:none;margin:0 0 12px;border-radius:10px;font-size:13px;line-height:1.6;overflow:hidden;}
+.check-panel.ok,.check-panel.warn,.check-panel.info{display:block;}
+.check-panel.warn{background:#fef2f2;border:1px solid #fecaca;color:#991b1b;}
+.check-panel.info{background:#eff6ff;border:1px solid #bfdbfe;color:#1e40af;}
+.check-panel.ok{background:#ecfdf5;border:1px solid #a7f3d0;color:#065f46;}
+.check-panel .check-head{display:flex;align-items:center;gap:10px;padding:9px 14px;cursor:pointer;user-select:none;}
+.check-panel .check-icon{flex-shrink:0;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:13px;}
+.check-panel.warn .check-icon{background:#fee2e2;color:#991b1b;}
+.check-panel.info .check-icon{background:#dbeafe;color:#1e40af;}
+.check-panel.ok .check-icon{background:#d1fae5;color:#065f46;}
+.check-panel .check-title{font-weight:600;}
+.check-panel .check-summary{flex:1;font-size:12px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:right;}
+.check-panel .check-arrow{flex-shrink:0;font-size:12px;opacity:.7;}
+.check-panel .check-detail{padding:2px 16px 12px 44px;font-size:12px;}
+.check-panel .tip-list{margin:6px 0 0;padding-left:16px;}
+.check-panel .tip-list li{margin:2px 0;}
+
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="alg-page">
+  <!-- 顶部模型检查结果（默认折叠，点击展开/收起） -->
+  <div class="check-panel" id="modelTipBar">
+    <div class="check-head" onclick="toggleCheckPanel()">
+      <span class="check-icon" id="tipIcon">✓</span>
+      <span class="check-title" id="tipTitle">模型检查结果</span>
+      <span class="check-summary" id="tipSummary"></span>
+      <span class="check-arrow" id="tipArrow">▾</span>
+    </div>
+    <div class="check-detail" id="tipDetail" style="display:none">
+      <div id="tipText"></div>
+      <ul class="tip-list" id="tipList" style="display:block;"></ul>
+    </div>
+  </div>
+  <div class="alg-card">
+    <div class="alg-head">
+      <h3><span class="dot"></span>{{ T.nav_small_models|default:'小模型管理' }}</h3>
+      <div class="alg-toolbar">
+        <select id="filterEngine" onchange="onAlgFilterChange()">
+          <option value="">{{ T.sm_all_engines|default:'全部引擎' }}</option>
+        </select>
+        <button class="btn" onclick="loadAlgorithms()">{{ T.btn_refresh_symbol|default:'↻ 刷新' }}</button>
+        <button class="btn btn-primary" onclick="openAddModal()">{{ T.sm_add|default:'+ 添加小模型' }}</button>
+      </div>
+    </div>
+
+    <div class="alg-engines" id="engineBar">
+      <span class="lbl">{{ T.sm_engine_avail|default:'引擎可用性' }}:</span>
+      <span style="color:#9ca3af;font-size:12px">{{ T.index_loading|default:'加载中...' }}</span>
+    </div>
+
+    <div class="alg-body">
+      <table class="alg-table" id="algTable">
+        <thead>
+          <tr>
+            <th>{{ T.th_id|default:'ID' }}</th>
+            <th>{{ T.sm_name|default:'小模型名称' }}</th>
+            <th>{{ T.sm_type|default:'模型类型' }} / {{ T.sm_task_type|default:'任务' }}</th>
+            <th>{{ T.sm_engine|default:'推理引擎' }} / {{ T.sm_device|default:'设备' }}</th>
+            <th>{{ T.sm_resolution|default:'分辨率 / 阈值' }}</th>
+            <th>{{ T.sm_status|default:'状态' }}</th>
+            <th>{{ T.col_action|default:'操作' }}</th>
+          </tr>
+        </thead>
+        <tbody id="algBody"></tbody>
+      </table>
+      <div id="algEmpty" class="alg-empty" style="display:none">
+        <span class="ic">○</span><span>{{ T.camera_no_data|default:'暂无数据' }}</span>
+      </div>
+    </div>
+    <div class="card-body" style="padding-top:0">
+      <div class="pagination" id="pagination"></div>
+    </div>
+  </div>
+
+</div>
+
+<!-- 新增/编辑模态 -->
+<div class="modal-overlay" id="algModal" onclick="if(event.target===this)closeAlgModal()">
+  <div class="modal-box" role="dialog">
+    <div class="modal-head">
+      <h3 id="algModalTitle">{{ T.sm_add|default:'添加小模型' }}</h3>
+      <button type="button" class="modal-close" onclick="closeAlgModal()">&times;</button>
+    </div>
+    <div class="modal-body">
+      <input type="hidden" id="f_id">
+      <div class="form-row">
+        <label>{{ T.sm_name|default:'小模型名称' }} *</label>
+        <input id="f_name" placeholder="{{ T.sm_name_ph|default:'如：YOLOv8n 行人检测' }}">
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>{{ T.sm_type|default:'模型类型' }}</label>
+          <select id="f_algorithm_type">
+            <option value="yolo5">YOLOv5</option>
+            <option value="yolo8">YOLOv8</option>
+            <option value="yolo11">YOLOv11</option>
+            <option value="yolo26">YOLO26</option>
+            <option value="dfine">D-FINE</option>
+            <option value="osnet">OSNet ReID</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>{{ T.sm_task_type|default:'任务类型' }}</label>
+          <select id="f_task_type" onchange="onTaskTypeChange()">
+            <option value="detect">Detect</option>
+            <option value="segment">Segment</option>
+            <option value="classify">Classify</option>
+            <option value="pose">Pose</option>
+            <option value="obb">OBB</option>
+            <option value="reid">ReID</option>
+          </select>
+        </div>
+      </div>
+      <div id="reidHint" class="tip-bar info" style="display:none;margin-bottom:12px;padding:10px 12px;font-size:12px;">
+        <div class="tip-body">{{ T.sm_reid_hint|default:'ReID 特征模型仅支持 OnnxRuntime，输入默认 128×256；测试时需配合 YOLO 检测小模型裁剪行人。' }}</div>
+      </div>
+      <div class="form-grid" style="margin-top:12px;">
+        <div class="form-row">
+          <label>{{ T.sm_engine|default:'推理引擎' }}</label>
+          <select id="f_inference_engine" onchange="onEngineChange()"></select>
+        </div>
+        <div class="form-row">
+          <label>{{ T.sm_device|default:'推理设备' }}</label>
+          <select id="f_device"></select>
+        </div>
+      </div>
+      <div id="deviceHint" class="tip-bar info" style="display:none;margin-bottom:12px;padding:8px 12px;font-size:12px;">
+        <div class="tip-body" id="deviceHintTip">{{ T.device_npu_first_hint|default:'首次使用 NPU 会触发离线编译（YOLO11n 约 10 分钟），编译产物会缓存，之后加载约 1 秒。' }}</div>
+      </div>
+      <div class="form-row">
+        <label>{{ T.sm_model_file|default:'模型文件' }}</label>
+        <div class="upload-zone" id="uploadZone" onclick="document.getElementById('fileInput').click()">
+          <div class="ic">⬆</div>
+          <div class="tip">{{ T.sm_upload_tip|default:'点击或拖拽 .onnx / .pt / .xml 文件到此上传' }}</div>
+          <div class="filename" id="uploadFilename"></div>
+          <div class="upload-progress" id="uploadProgress"><div class="bar"></div></div>
+        </div>
+        <input type="file" id="fileInput" multiple style="display:none" onchange="onFilePicked(event)">
+        <span>OpenVINO 请同时选择或拖入 .xml 和 .bin。</span>
+        <input type="hidden" id="f_model_file">
+        <input type="hidden" id="f_model_file_size" value="0">
+        <div style="margin-top:8px;display:flex;gap:8px;align-items:center;">
+          <button type="button" class="btn btn-sm btn-success" onclick="probeModel()">{{ T.sm_probe|default:'探测模型' }}</button>
+          <span id="probeHint" style="font-size:11px;color:#9ca3af;">{{ T.sm_probe_tip|default:'上传后点击探测可自动获取输入尺寸与类别' }}</span>
+        </div>
+        <div class="probe-result" id="probeResult"></div>
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>{{ T.sm_input_width|default:'输入宽度' }}</label>
+          <input id="f_input_width" type="number" value="640">
+        </div>
+        <div class="form-row">
+          <label>{{ T.sm_input_height|default:'输入高度' }}</label>
+          <input id="f_input_height" type="number" value="640">
+        </div>
+      </div>
+      <div class="form-grid" id="yoloThresholdPanel" style="margin-top:12px;">
+        <div class="form-row">
+          <label>{{ T.sm_conf_threshold|default:'置信度阈值' }}</label>
+          <input id="f_conf_threshold" type="number" step="0.05" value="0.4">
+        </div>
+        <div class="form-row">
+          <label>{{ T.sm_iou_threshold|default:'NMS IoU 阈值' }}</label>
+          <input id="f_iou_threshold" type="number" step="0.05" value="0.5">
+        </div>
+      </div>
+      <div class="form-row" id="labelsPanel" style="margin-top:12px;">
+        <label>{{ T.sm_labels|default:'支持类别' }} <span style="font-weight:400;color:#9ca3af;font-size:11px;">({{ T.sm_labels_hint|default:'用英文逗号隔开，支持中文' }})</span></label>
+        <input id="f_labels" placeholder="person,car,bicycle,行人和车辆">
+      </div>
+      <div class="form-grid">
+        <div class="form-row">
+          <label>{{ T.sm_state|default:'状态' }}</label>
+          <select id="f_state">
+            <option value="1">{{ T.zone_enabled|default:'启用' }}</option>
+            <option value="0">{{ T.zone_disabled|default:'禁用' }}</option>
+          </select>
+        </div>
+        <div class="form-row">
+          <label>{{ T.sm_default|default:'设为默认' }}</label>
+          <select id="f_is_default">
+            <option value="0">{{ T.zone_no|default:'否' }}</option>
+            <option value="1">{{ T.zone_yes|default:'是' }}</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button type="button" class="btn" onclick="closeAlgModal()">{{ T.cancel|default:'取消' }}</button>
+      <button type="button" class="btn btn-primary" onclick="submitAlgorithm()">{{ T.sm_save|default:'保存小模型' }}</button>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var g_engines = [];
+var g_amd = {};
+var g_gpus = [];
+var g_currentPage = 1;
+var g_pageSize = 10;
+
+// 进入页面时检查所有小模型文件是否存在，同时列出就绪与缺失模型，便于排查
+// 进入页面时检查所有小模型文件是否存在（默认折叠，仅一行摘要；失败时默认展开）
+function toggleCheckPanel(){
+  var d = document.getElementById('tipDetail');
+  var a = document.getElementById('tipArrow');
+  if(!d) return;
+  var open = d.style.display !== 'none';
+  d.style.display = open ? 'none' : 'block';
+  if(a) a.textContent = open ? '\u25be' : '\u25b4';
+}
+function checkModels(){
+  Api.get('/algorithm/openCheckModels').then(function(res){
+    var bar = document.getElementById('modelTipBar');
+    if(!bar) return;
+    if(res.code!==1000){ return; }
+    var d = res.data || {};
+    var missing = d.missing || [];
+    var engineBad = d.engine_bad || [];
+    var okList = d.ok_list || [];
+    var total = d.total || 0;
+    var ok = d.ok_count || 0;
+    var fail = missing.length + engineBad.length;
+    var list = document.getElementById('tipList');
+    var listHtml = '';
+    if(okList.length){
+      listHtml += '<li style="color:#065f46;"><b>✓ 成功 ('+okList.length+')</b>';
+      listHtml += '<ul style="margin:4px 0 6px;padding-left:16px;">';
+      okList.forEach(function(x){
+        listHtml += '<li><b>'+escapeHtml(x.name)+'</b> — '+(x.model_file?('文件 '+escapeHtml(x.model_file)+' 就绪'):'未配置模型文件')+(x.engine?(' · 引擎 '+escapeHtml(x.engine)):'')+'</li>';
+      });
+      listHtml += '</ul></li>';
+    }
+    if(engineBad.length){
+      listHtml += '<li style="color:#92400e;"><b>⚠ 引擎未安装 ('+engineBad.length+')</b>';
+      listHtml += '<ul style="margin:4px 0 6px;padding-left:16px;">';
+      engineBad.forEach(function(x){
+        listHtml += '<li><b>'+escapeHtml(x.name)+'</b> — 文件就绪，但引擎 '+escapeHtml(x.engine_label||x.engine)+' 未安装'+
+          (x.missing_modules && x.missing_modules.length ? ('（缺 '+escapeHtml(x.missing_modules.join('、'))+'）') : '')+
+          '，该模型不会产生检测结果</li>';
+      });
+      listHtml += '</ul></li>';
+    }
+    if(missing.length){
+      listHtml += '<li style="color:#991b1b;"><b>✗ 失败 ('+missing.length+')</b>';
+      listHtml += '<ul style="margin:4px 0 6px;padding-left:16px;">';
+      missing.forEach(function(x){
+        listHtml += '<li><b>'+escapeHtml(x.name)+'</b> — '+(x.model_file?('文件 '+escapeHtml(x.model_file)+' 不存在'):'未配置模型文件')+(x.engine?(' · 引擎 '+escapeHtml(x.engine)):'')+'</li>';
+      });
+      listHtml += '</ul></li>';
+    }
+    if(listHtml){ list.innerHTML = listHtml; } else { list.style.display = 'none'; }
+    var statText = '共 '+total+' 个已启用小模型：成功 '+ok+' 个，失败 '+fail+' 个。';
+    if(total===0){
+      bar.className = 'check-panel info';
+      document.getElementById('tipIcon').textContent = 'i';
+      document.getElementById('tipTitle').textContent = '模型检查结果';
+      document.getElementById('tipSummary').textContent = '暂无小模型';
+      document.getElementById('tipText').textContent = '当前没有任何小模型，请点击右上角「+ 添加小模型」并上传模型文件。';
+      return;
+    }
+    if(missing.length===0 && engineBad.length===0){
+      // 全部通过：默认折叠，只显示一行摘要
+      bar.className = 'check-panel ok';
+      document.getElementById('tipIcon').textContent = '✓';
+      document.getElementById('tipTitle').textContent = '模型检查结果';
+      document.getElementById('tipSummary').textContent = '全部就绪 · '+statText;
+      document.getElementById('tipText').textContent = '全部小模型的模型文件均已就绪。';
+    } else {
+      // 存在失败：默认展开提醒
+      bar.className = 'check-panel warn';
+      document.getElementById('tipIcon').textContent = '!';
+      var titleBits = [];
+      if(missing.length) titleBits.push(missing.length+' 个模型文件缺失');
+      if(engineBad.length) titleBits.push(engineBad.length+' 个模型推理引擎未安装');
+      document.getElementById('tipTitle').textContent = '检测到 '+titleBits.join('、')+'，相关算法将无法正常分析';
+      document.getElementById('tipSummary').textContent = statText;
+      document.getElementById('tipText').textContent = '文件缺失请重新上传模型；引擎未安装请安装对应 Python 运行时（torch/ultralytics 或 openvino），或把该模型的推理引擎改为已安装的 OnnxRuntime。';
+      document.getElementById('tipDetail').style.display = 'block';
+      document.getElementById('tipArrow').textContent = '\u25b4';
+      showToast('检测到 '+fail+' 个小模型存在文件或引擎问题，算法可能无法正常分析', 'error');
+    }
+  });
+}
+function onTaskTypeChange(){
+  var task = document.getElementById('f_task_type').value;
+  var isReid = task === 'reid';
+  var algoSel = document.getElementById('f_algorithm_type');
+  var engSel = document.getElementById('f_inference_engine');
+  var hint = document.getElementById('reidHint');
+  var labelsPanel = document.getElementById('labelsPanel');
+  var thrPanel = document.getElementById('yoloThresholdPanel');
+  if(hint) hint.style.display = isReid ? 'flex' : 'none';
+  if(labelsPanel) labelsPanel.style.display = isReid ? 'none' : '';
+  if(thrPanel) thrPanel.style.display = isReid ? 'none' : '';
+  if(isReid){
+    algoSel.value = 'osnet';
+    if(engSel){
+      engSel.value = 'onnxruntime';
+      engSel.disabled = true;
+    }
+    document.getElementById('f_input_width').value = 128;
+    document.getElementById('f_input_height').value = 256;
+    document.getElementById('f_labels').value = '';
+  } else {
+    if(engSel) engSel.disabled = false;
+    if(algoSel.value === 'osnet') algoSel.value = 'yolo8';
+  }
+  onEngineChange();
+}
+
+function typeLabelMap(){
+  return {yolo5:'YOLOv5',yolo8:'YOLOv8',yolo11:'YOLOv11',yolo26:'YOLO26',osnet:'OSNet ReID',dfine:'D-FINE'};
+}
+
+function onAlgFilterChange(){
+  g_currentPage = 1;
+  loadAlgorithms();
+}
+
+function engineLabel(name){
+  var labels = {yolo_pytorch:'Yolo-PyTorch', onnxruntime:'OnnxRuntime',
+                openvino:'OpenVINO', rknn:'RKNN'};
+  return labels[name] || name;
+}
+
+function renderEngineFilter(){
+  var sel = document.getElementById('filterEngine');
+  if(!sel) return;
+  var cur = sel.value;
+  var keep = sel.querySelector('option[value=""]');
+  sel.innerHTML = '';
+  if(keep) sel.appendChild(keep);
+  g_engines.forEach(function(e){
+    var o = document.createElement('option');
+    o.value = e.name;
+    o.textContent = engineLabel(e.name);
+    sel.appendChild(o);
+  });
+  if(cur && Array.from(sel.options).some(function(o){return o.value===cur;})) sel.value = cur;
+}
+
+function loadEngines(){
+  Api.get('/smallmodel/openEngines').then(function(res){
+    if(res && res.code===1000){
+      g_engines = res.data || [];
+      g_amd = res.amd_hardware || {};
+      g_gpus = res.gpus || [];
+      renderEngineBar();
+      renderEngineFilter();
+      renderEngineSelect();
+    }
+  });
+}
+
+function renderEngineBar(){
+  var bar = document.getElementById('engineBar');
+  var html = '<span class="lbl">'+_t('sm_engine_avail','引擎可用性')+':</span>';
+  if(!g_engines.length){
+    html += '<span style="color:#9ca3af;font-size:12px">'+_t('sm_no_engine','未注册任何引擎')+'</span>';
+  } else {
+    g_engines.forEach(function(e){
+      var cls = e.available ? 'on' : 'off';
+      var ver = e.version ? '<span class="ver">v'+escapeHtml(e.version)+'</span>' : '';
+      var name = e.label || engineLabel(e.name);
+      var extra = '';
+      var missing = e.missing_dependencies || (e.missing || []);
+      var build = e.build && e.build !== 'CPU' ? '<span class="ver">'+escapeHtml(e.build)+'</span>' : '';
+      if(e.name==='yolo_pytorch' && e.ultralytics_version) extra = ' <span class="ver">ultralytics '+escapeHtml(e.ultralytics_version)+'</span>';
+      if(e.name==='yolo_pytorch'){
+        if(e.rocm_available) extra += ' <span class="ver">ROCm ✓</span>';
+        else if(e.cuda_available===true || (e.runtimes||{}).torch_cuda) extra += ' <span class="ver">CUDA ✓</span>';
+        else if(e.compatible!==false) extra += ' <span class="ver">CPU ✓</span>';
+      } else if(e.name==='onnxruntime'){
+        if(e.rocm_available) extra += ' <span class="ver">ROCm ✓</span>';
+        if(e.cuda_available===true) extra += ' <span class="ver">CUDA ✓</span>';
+        if(e.npu_available) extra += ' <span class="ver">NPU ✓</span>';
+        if(!e.rocm_available && !e.cuda_available && e.compatible!==false) extra += ' <span class="ver">CPU ✓</span>';
+      } else if(e.name==='openvino' && e.compatible!==false){
+        extra += ' <span class="ver">CPU ✓</span>';
+        if((e.runtimes||{}).runtime_gpu) extra += ' <span class="ver">GPU ✓</span>';
+        if((e.runtimes||{}).runtime_npu) extra += ' <span class="ver">NPU ✓</span>';
+      } else if(e.name==='rknn' && e.compatible!==false){
+        extra += ' <span class="ver">NPU ✓</span>';
+      }
+      var rt = e.runtimes || {};
+      if(e.available && e.name==='onnxruntime' && !e.rocm_available && rt.amd_gpu){
+        if(rt.ort_rocm_kernels === false){
+          extra += ' <span class="ver" title="'+_t('engine_rocm_ep_unsupported_hint','预编译的 onnxruntime-rocm 只带固定几种 GPU 架构的内核，本机架构不在其中；GPU 推理请选 Yolo-PyTorch（ROCm）。')+'">'
+            + _t('engine_gpu_na_ep','GPU 不适用（ORT 构建无本机内核）')+'</span>';
+        } else {
+          extra += ' <span class="ver" title="'+_t('engine_rocm_ep_hint','当前 ONNX Runtime 是 AMD Ryzen AI 版，只带 VitisAI(NPU)+CPU；ROCm EP 与 NPU 不能装在同一个 ORT 包里。')+'">'
+            + _t('engine_gpu_off_ep','GPU 未启用（需 ROCm EP）')+'</span>';
+        }
+      }
+      if(e.available && e.name==='yolo_pytorch' && !e.rocm_available && rt.amd_gpu){
+        extra += ' <span class="ver" title="'+_t('engine_rocm_torch_hint','当前 torch 是 CPU 版；换装 ROCm 版 PyTorch 后可用 AMD GPU 推理，CPU 推理不受影响。')+'">'
+          + _t('engine_gpu_off_torch','GPU 未启用（需 ROCm 版 PyTorch）')+'</span>';
+      }
+      var miss = missing.length ? missing.join('、') : '';
+      var tip = e.available
+        ? ('已安装' + (e.package ? ('（发行包 '+e.package+'）') : '') + (e.version ? (' 版本 '+e.version) : ''))
+        : (e.compatible===false ? '本平台不适配该推理引擎' : ('未安装：缺少依赖 ' + (miss || '—')));
+      var state = e.available ? '' : (' · ' + (e.compatible===false
+        ? _t('engine_not_compatible','不适配')
+        : _t('engine_not_installed','未安装') + (miss?('（缺 '+miss+'）'):'')));
+      html += '<span class="engine-chip '+cls+'" title="'+escapeHtml(tip)+'"><span class="ic"></span>'+escapeHtml(name)+state+build+ver+extra+'</span>';
+    });
+  }
+  bar.innerHTML = html;
+}
+
+function renderEngineSelect(){
+  var sel = document.getElementById('f_inference_engine');
+  if(!sel) return;
+  var cur = sel.value;
+  sel.innerHTML = '';
+  g_engines.forEach(function(e){
+    var o = document.createElement('option');
+    o.value = e.name;
+    var disp = engineLabel(e.name);
+    var missing = e.missing_dependencies || (e.missing || []);
+    o.textContent = disp + (e.available ? '' : ' ('+(e.compatible===false
+      ? _t('engine_not_compatible','不适配')
+      : (missing.length
+         ? _t('engine_missing_deps','缺少依赖')+': '+missing.join('/')
+         : _t('engine_not_installed','未安装')))+')');
+    if(!e.available) o.disabled = true;
+    sel.appendChild(o);
+  });
+  if(cur && Array.from(sel.options).some(function(o){return o.value===cur;})) sel.value = cur;
+  onEngineChange();
+}
+
+function onEngineChange(){
+  var eng = document.getElementById('f_inference_engine').value;
+  var devSel = document.getElementById('f_device');
+  if(!devSel) return;
+  var cur = devSel.value;
+  // 找到该引擎的设备选项
+  var opts = [];
+  for(var i=0;i<g_engines.length;i++){
+    if(g_engines[i].name===eng){ opts = g_engines[i].device_options || []; break; }
+  }
+  if(!opts.length){
+    opts = [{value:'cpu', label:'CPU'}, {value:'cuda', label:'CUDA'},
+            {value:'rocm', label:'AMD GPU (ROCm)'}, {value:'npu', label:'NPU (AMD XDNA)'}];
+  }
+  devSel.innerHTML = '';
+  opts.forEach(function(d){
+    var o = document.createElement('option');
+    o.value = d.value;
+    var vendor = d.vendor || '';
+    var vendorTag = ({nvidia:'NVIDIA', amd:'AMD', intel:'Intel', microsoft:'Microsoft'})[vendor] || '';
+    o.textContent = d.label + (vendorTag ? ' · ' + vendorTag : '');
+    var reason = deviceUnavailableReason(eng, d.value);
+    if(reason) o.textContent += ' ('+reason+')';
+    o.title = reason || d.label;
+    if(d.selectable === false || (statusApplicable(eng, d.value) === false)) o.disabled = true;
+    if(!o.disabled){
+      var util = deviceUtil(d.vendor, d.value);
+      if(util){ o.textContent += ' · ' + util; o.title = o.title + ' · ' + util; }
+    }
+    devSel.appendChild(o);
+  });
+  if(cur && Array.from(devSel.options).some(function(o){return o.value===cur;})) devSel.value = cur;
+  // Selecting a disabled option is impossible, so fall back to CPU when the
+  // saved device belongs to the other vendor.
+  var chosen = devSel.options[devSel.selectedIndex];
+  if(!chosen || chosen.disabled){
+    var cpu = Array.from(devSel.options).find(function(o){return o.value==='cpu';});
+    if(cpu) devSel.value = 'cpu';
+  }
+  var deviceHint = document.getElementById('deviceHint');
+  if(deviceHint){
+    var isNpu = (devSel.value === 'npu');
+    deviceHint.style.display = isNpu ? 'block' : 'none';
+    if(isNpu){
+      var tip = document.getElementById('deviceHintTip');
+      if(tip){
+        // FP32 模型会被 VitisAI 整图切回 CPU，且 provider 列表看起来仍然
+        // 成功。把门槛写在选择处，比事后看日志更省事。
+        var quantized = /(a8w8|int8|quant)/i.test(document.getElementById('f_model_file').value || '');
+        tip.innerHTML = quantized
+          ? _t('device_npu_first_hint','首次使用 NPU 会触发离线编译（YOLO11n 约 10 分钟），编译产物会缓存，之后加载约 1 秒。')
+          : _t('device_npu_quant_hint','注意：当前权重看起来不是 a8w8 量化模型。VitisAI 只能把量化图放到 NPU，FP32 模型会切回 CPU 执行（列表里会标「实际: CPU（未加速）」）。');
+      }
+    }
+  }
+}
+
+function statusApplicable(eng, value){
+  var engInfo = g_engines.find(function(e){return e.name===eng;});
+  if(!engInfo) return true;
+  var item = (engInfo.device_status || {})[value];
+  return !item || item.applicable !== false;
+}
+
+// ROCm 版 PyTorch 把 HIP 设备暴露成 CUDA，所以 cuda 与 rocm 在该引擎下等价。
+function engineUsesRocm(eng){
+  for(var i=0;i<g_engines.length;i++){
+    if(g_engines[i].name===eng) return !!g_engines[i].rocm_available;
+  }
+  return false;
+}
+
+function deviceUtil(vendor, value){
+  if(value === 'npu'){
+    var tel = ((g_amd || {}).npu || {}).telemetry || {};
+    if(tel.available === true){
+      var active = parseInt(tel.active_contexts, 10) || 0;
+      var procs = (tel.processes || []).length;
+      var procNames = Object.keys(tel.process_names || {}).map(function(pid){
+        return tel.process_names[pid];
+      }).filter(function(name){ return !!name; });
+      var running = active > 0 && Number(tel.submission_rate || 0) > 0;
+      return active
+        ? _t(running ? 'npu_state_busy' : 'npu_state_allocated', running ? '运行中' : '占用中')
+          + ' ' + active + ' ' + _t('npu_contexts','上下文')
+          + (procs ? ' / ' + procs + ' ' + _t('npu_processes','进程')
+            + (procNames.length ? ' (' + procNames.join(', ') + ')' : '') : '')
+        : _t('npu_state_idle','空闲');
+    }
+    return '';
+  }
+  if(vendor !== 'nvidia' && vendor !== 'amd' && vendor !== 'intel') return '';
+  var utils = (g_gpus || []).filter(function(g){
+    return g.vendor === vendor && g.util_percent != null;
+  }).map(function(g){ return Number(g.util_percent); });
+  if(!utils.length) return '';
+  return Math.round(Math.max.apply(null, utils)) + '%';
+}
+
+function deviceUnavailableReason(eng, value){
+  var engInfo = g_engines.find(function(e){return e.name===eng;});
+  if(!engInfo) return '';
+  var status = engInfo.device_status || {};
+  var item = status[value];
+  if(!item) return '';
+  if(item.applicable === false) return item.note || _t('device_not_applicable','该引擎无此外设');
+  var parts = [];
+  if(item.hardware === false) parts.push(_t('device_hardware_missing','本机未检测到'));
+  var driver = item.driver || [];
+  if(driver.length) parts.push(_t('device_missing_driver','缺少')+' '+driver.join('/'));
+  var runtime = item.runtime || [];
+  if(runtime.length) parts.push(_t('device_missing_runtime','缺少')+' '+runtime.join('/'));
+  var deps = item.dependencies || [];
+  if(deps.length) parts.push(_t('device_missing_dependency','缺少依赖')+': '+deps.join('/'));
+  return parts.join('；');
+}
+
+function renderEmpty(show){
+  document.getElementById('algEmpty').style.display = show?'flex':'none';
+  document.getElementById('algTable').style.display = show?'none':'';
+}
+
+function sortByIdDesc(list){
+  return (list || []).slice().sort(function(a, b){ return (parseInt(b.id, 10) || 0) - (parseInt(a.id, 10) || 0); });
+}
+
+function loadAlgorithms(page){
+  if(page) g_currentPage = page;
+  var engine = document.getElementById('filterEngine').value;
+  var params = { p: g_currentPage, ps: g_pageSize };
+  if(engine) params.engine = engine;
+  Api.get('/smallmodel/openIndex', params).then(function(res){
+    var body = document.getElementById('algBody');
+    body.innerHTML = '';
+    var pageData = (res && res.pageData) ? res.pageData : {};
+    var rows = sortByIdDesc((res && res.data) ? res.data : []);
+    if(!res || res.code!==1000 || !rows.length){
+      renderEmpty(true);
+      renderPagination(document.getElementById('pagination'), pageData, loadAlgorithms);
+      return;
+    }
+    renderEmpty(false);
+    rows.forEach(function(a){
+      var tr = document.createElement('tr');
+      var engineName = engineLabel(a.inference_engine);
+      var typeDisp = (typeLabelMap()[a.algorithm_type]) || a.algorithm_type;
+      var taskDisp = a.task_type?(a.task_type.charAt(0).toUpperCase()+a.task_type.slice(1)):'-';
+      var deviceDisp = ({cpu:'CPU',cuda:'CUDA',gpu:'GPU',rocm:'AMD GPU (ROCm)',migraphx:'AMD GPU (MIGraphX)',npu:'NPU',dml:'DirectML',tensorrt:'TensorRT'}[a.device]) || (a.device||'-');
+      var deviceVendor = ({cuda:'NVIDIA',tensorrt:'NVIDIA',rocm:'AMD',migraphx:'AMD',npu:'AMD',dml:'Microsoft'}[a.device]);
+      // 历史 cuda 配置在 AMD 机器上实际跑在 AMD GPU 上，不能显示成"不可用"。
+      var rocmRuntime = engineUsesRocm(a.inference_engine);
+      if(a.device==='cuda' && rocmRuntime){ deviceDisp = _t('device_cuda_as_rocm','AMD GPU (ROCm)'); deviceVendor = 'AMD'; }
+      if(deviceVendor) deviceDisp += ' · ' + deviceVendor;
+      var deviceWarn = (a.device==='cuda' && rocmRuntime) ? '' : deviceUnavailableReason(a.inference_engine, a.device);
+      var thrSub = (a.task_type==='reid') ? _t('sm_reid_crop','行人 crop') : ('conf '+a.conf_threshold.toFixed(2));
+      // 配置值 vs 实际执行值：NPU 选了但模型没量化时，VitisAI 仍在 provider
+      // 列表里，整图却跑在 CPU 上，必须单独标出来，否则看着像已经加速了。
+      var runtimeHtml = '';
+      if(a.runtime && a.runtime.effective_label){
+        var requested = a.runtime.requested_device || a.device || '';
+        var effective = a.runtime.effective_label;
+        // 历史 cuda 配置在 AMD 上真的跑在 GPU（HIP 暴露成 cuda），
+        // 所以这里只信后端算出的 provider_fallback，不做字符串比较。
+        var mismatch = !!a.runtime.provider_fallback;
+        if(mismatch){
+          runtimeHtml = '<span style="color:#b45309" title="'+escapeHtml(
+              _t('sm_runtime_hint','模型须为 a8w8 量化格式才能落到 NPU；FP32 模型即使选择 NPU 也会切回 CPU 执行。'))+'">'
+            + escapeHtml(_t('sm_runtime_prefix','实际') + ': ' + effective + ' '
+              + _t('sm_runtime_not_accelerated','（未加速）')) + '</span>';
+        } else {
+          runtimeHtml = '<span style="color:#059669">'+escapeHtml(
+              _t('sm_runtime_prefix','实际') + ': ' + effective) + '</span>';
+        }
+      }
+      var statusHtml = '';
+      if(a.is_default===1) statusHtml += '<span class="tag tag-default">'+_t('sm_default','默认')+'</span> ';
+      statusHtml += (a.state===1?'<span class="tag tag-on">'+_t('zone_enabled','启用')+'</span>':'<span class="tag tag-off">'+_t('zone_disabled','禁用')+'</span>');
+      // 引擎没装时明确标出来，避免“启用”被误解为“能跑”
+      var engMeta = (g_engines||[]).filter(function(e){ return e.name === a.inference_engine; })[0];
+      if(engMeta && !engMeta.available){
+        statusHtml += ' <span class="tag" style="background:#fef2f2;color:#991b1b;border:1px solid #fecaca" title="'+escapeHtml('缺少 '+((engMeta.missing||[]).join('、')||'运行时'))+'">'+_t('sm_engine_missing','引擎缺失')+'</span>';
+      }
+      tr.innerHTML = '<td class="alg-id-cell">'+a.id+'</td>'
+        +'<td class="alg-name-cell">'+escapeHtml(a.name)+'</td>'
+        +'<td><div class="cell-stack"><span class="cell-main">'+escapeHtml(typeDisp)+'</span><span class="cell-sub">'+escapeHtml(taskDisp)+'</span></div></td>'
+        +'<td><div class="cell-stack"><span class="cell-main">'+engineName+'</span><span class="cell-sub">'+escapeHtml(deviceDisp)
+          +(deviceWarn?' <span style="color:#dc2626" title="'+escapeHtml(deviceWarn)+'">⚠</span>':'')
+          +(runtimeHtml?'<br>'+runtimeHtml:'')+'</span></div></td>'
+        +'<td><div class="cell-stack"><span class="cell-main">'+a.input_width+'×'+a.input_height+'</span><span class="cell-sub">'+escapeHtml(thrSub)+'</span></div></td>'
+        +'<td>'+statusHtml+'</td>'
+        +'<td><div class="alg-actions">'
+          +'<button class="btn" onclick="editAlgorithm('+a.id+')">'+_t('btn_edit','编辑')+'</button>'
+          +((a.inference_engine==='yolo_pytorch' && /\\.(pt|pth)$/i.test(a.model_file||''))?'<button class="btn" title="导出可跨摄像头合并推理的动态 batch ONNX" onclick="exportDynamic('+a.id+')">动态批</button>':'')
+          +'<button class="btn" onclick="modelVersions('+a.id+')">版本</button>'
+          +'<button class="btn" onclick="setActive('+a.id+')"'+(a.is_default===1?' disabled title="'+_t('sm_already_default','已是默认')+'"':'')+'>'+_t('sm_set_default_btn','设默认')+'</button>'
+          +'<button class="btn btn-success" onclick="goTestAlgorithm('+a.id+')">'+_t('sm_test_btn','测试')+'</button>'
+          +'<button class="btn" onclick="delAlgorithm('+a.id+')">'+_t('btn_del','删除')+'</button>'
+        +'</div></td>';
+      body.appendChild(tr);
+    });
+    renderPagination(document.getElementById('pagination'), pageData, loadAlgorithms);
+  });
+}
+
+var g_algoCache = [];
+function exportDynamic(id){
+  if(!confirm('将用动态 batch ONNX 替换当前权重，以便多路摄像头合并推理。\\n\\n'+
+              '原 PyTorch 文件会保留；模型版本会在切换前后各记一次，可回滚。\\n'+
+              '导出期间会占用 CPU，通常数秒到一分钟。是否继续？')) return;
+  showToast('正在导出动态 batch ONNX，请稍候…','info');
+  Api.post('/smallmodel/openExportDynamic', {id:id}).then(function(res){
+    if(res && res.code===1000){
+      showToast(res.msg||'导出成功','success');
+      loadAlgorithms();
+    } else {
+      showToast((res && res.msg) || '导出失败','error');
+    }
+  });
+}
+function modelVersions(id){
+  Api.get('/smallmodel/openRevisions', {id:id}).then(function(res){
+    if(!res || res.code!==1000){ showToast('读取版本失败','error'); return; }
+    var revisions = res.data || [];
+    if(!revisions.length){ showToast('暂无版本，保存模型后生成版本记录','info'); return; }
+    var choices = revisions.map(function(revision){
+      return '#'+revision.id+(revision.active?'（当前）':'')+' '+revision.created_at;
+    }).join('\n');
+    var selected = Number(prompt('输入要回滚的版本编号（将重启引用此模型的布控）\n'+choices));
+    if(!revisions.some(function(revision){ return revision.id===selected && !revision.active; })) return;
+    Api.post('/smallmodel/openRollback', {id:id, revision_id:selected}).then(function(result){
+      showToast((result&&result.msg)||'回滚失败', result&&result.code===1000?'success':'error');
+      if(result&&result.code===1000) loadAlgorithms();
+    });
+  });
+}
+function editAlgorithm(id){
+  Api.get('/smallmodel/openIndex').then(function(res){
+    g_algoCache = res.data || [];
+    var a = g_algoCache.find(function(x){return x.id===id;});
+    if(!a) return;
+    document.getElementById('algModalTitle').textContent = _t('sm_edit','编辑小模型');
+    document.getElementById('f_id').value = a.id;
+    document.getElementById('f_name').value = a.name;
+    document.getElementById('f_algorithm_type').value = a.algorithm_type;
+    document.getElementById('f_task_type').value = a.task_type || 'detect';
+    document.getElementById('f_inference_engine').value = a.inference_engine;
+    onEngineChange();
+    // 老的 cuda 配置在 ROCm 机器上等价于 rocm，直接映射，避免保存时被拦。
+    var savedDevice = a.device || 'cpu';
+    if(savedDevice==='cuda' && engineUsesRocm(a.inference_engine)) savedDevice = 'rocm';
+    document.getElementById('f_device').value = savedDevice;
+    var editDevSel = document.getElementById('f_device');
+    var editDevOpt = editDevSel.options[editDevSel.selectedIndex];
+    if(!editDevOpt || editDevOpt.disabled) editDevSel.value = 'cpu';
+    document.getElementById('f_model_file').value = a.model_file;
+    document.getElementById('f_model_file_size').value = a.model_file_size;
+    document.getElementById('uploadFilename').textContent = a.model_file ? ('📦 '+a.model_file+' ('+formatSize(a.model_file_size)+')') : '';
+    document.getElementById('f_input_width').value = a.input_width;
+    document.getElementById('f_input_height').value = a.input_height;
+    document.getElementById('f_conf_threshold').value = a.conf_threshold;
+    document.getElementById('f_iou_threshold').value = a.iou_threshold;
+    var labels = a.labels || [];
+    document.getElementById('f_labels').value = Array.isArray(labels) ? labels.join(',') : '';
+    document.getElementById('f_state').value = String(a.state);
+    document.getElementById('f_is_default').value = String(a.is_default);
+    onTaskTypeChange();
+    document.getElementById('probeResult').classList.remove('show');
+    document.getElementById('algModal').classList.add('show');
+  });
+}
+
+function openAddModal(){
+  document.getElementById('algModalTitle').textContent = _t('sm_add','添加小模型');
+  document.getElementById('f_id').value = '';
+  document.getElementById('f_name').value = '';
+  document.getElementById('f_algorithm_type').value = 'yolo8';
+  document.getElementById('f_task_type').value = 'detect';
+  if(g_engines.length){
+    // 优先选 yolo_pytorch（主引擎），其次首个可用
+    var py = g_engines.find(function(e){return e.name==='yolo_pytorch' && e.available;});
+    var firstAvailable = py || g_engines.find(function(e){return e.available;});
+    document.getElementById('f_inference_engine').value = firstAvailable ? firstAvailable.name : (g_engines[0] && g_engines[0].name);
+  }
+  onEngineChange();
+  document.getElementById('f_model_file').value = '';
+  document.getElementById('f_model_file_size').value = '0';
+  document.getElementById('uploadFilename').textContent = '';
+  document.getElementById('f_input_width').value = 640;
+  document.getElementById('f_input_height').value = 640;
+  document.getElementById('f_conf_threshold').value = 0.4;
+  document.getElementById('f_iou_threshold').value = 0.5;
+  document.getElementById('f_labels').value = '';
+  document.getElementById('f_state').value = '1';
+  document.getElementById('f_is_default').value = '0';
+  onTaskTypeChange();
+  document.getElementById('probeResult').classList.remove('show');
+  document.getElementById('algModal').classList.add('show');
+}
+function closeAlgModal(){ document.getElementById('algModal').classList.remove('show'); }
+
+function formatSize(bytes){
+  if(!bytes) return '0 B';
+  if(bytes < 1024) return bytes+' B';
+  if(bytes < 1024*1024) return (bytes/1024).toFixed(1)+' KB';
+  return (bytes/1024/1024).toFixed(2)+' MB';
+}
+
+function onFilePicked(e){
+  uploadFiles(e.target.files);
+}
+
+// 拖拽上传
+(function(){
+  document.addEventListener('DOMContentLoaded', function(){
+    var zone = document.getElementById('uploadZone');
+    if(!zone) return;
+    zone.addEventListener('dragover', function(e){ e.preventDefault(); zone.classList.add('drag'); });
+    zone.addEventListener('dragleave', function(){ zone.classList.remove('drag'); });
+    zone.addEventListener('drop', function(e){
+      e.preventDefault(); zone.classList.remove('drag');
+      uploadFiles(e.dataTransfer.files);
+    });
+  });
+})();
+
+function uploadFiles(fileList){
+  var files = Array.from(fileList);
+  var xml = files.find(function(file){ return /\.xml$/i.test(file.name); });
+  var weights = files.find(function(file){ return /\.bin$/i.test(file.name); });
+  var file = xml || files[0];
+  if(!file) return;
+  if(xml && !weights){ showToast('OpenVINO 需要同时选择 .xml 和 .bin','error'); return; }
+  var fd = new FormData();
+  fd.append('file', file);
+  if(xml) fd.append('weights', weights);
+  var prog = document.getElementById('uploadProgress');
+  var bar = prog.querySelector('.bar');
+  prog.classList.add('show'); bar.style.width = '0%';
+  var xhr = new XMLHttpRequest();
+  xhr.open('POST', '/smallmodel/openUploadModel');
+  xhr.withCredentials = true;
+  xhr.timeout = 30 * 60 * 1000;
+  xhr.setRequestHeader('X-Requested-With', 'XMLHttpRequest');
+  var token = (typeof getCsrfToken === 'function') ? getCsrfToken() : '';
+  if(token) xhr.setRequestHeader('X-CSRFToken', token);
+  xhr.upload.onprogress = function(event){
+    if(event.lengthComputable) bar.style.width = Math.round(event.loaded/event.total*100)+'%';
+  };
+  xhr.onload = function(){
+    prog.classList.remove('show');
+    var responseType = (xhr.getResponseHeader('Content-Type') || '').toLowerCase();
+    var redirectedToLogin = xhr.responseURL && /\/login(?:[?#]|$)/.test(xhr.responseURL);
+    if(redirectedToLogin || xhr.status === 401){
+      showToast('登录状态已过期，请刷新页面后重新登录','error');
+      return;
+    }
+    if(xhr.status === 413 && !responseType.includes('application/json')){
+      showToast('服务器或反向代理拒绝了本次上传（HTTP 413）','error');
+      return;
+    }
+    try{
+      if(!responseType.includes('application/json')) throw new Error('服务器返回了非 JSON 响应（HTTP '+xhr.status+'）');
+      var res = JSON.parse(xhr.responseText || '');
+      if(res.code===1000 && res.data){
+        document.getElementById('f_model_file').value = res.data.model_file;
+        document.getElementById('f_model_file_size').value = res.data.model_file_size;
+        document.getElementById('uploadFilename').textContent = '📦 '+res.data.filename+' ('+formatSize(res.data.model_file_size)+')';
+        showToast(_t('sm_upload_ok','上传成功'),'success');
+      } else {
+        showToast(res.msg||_t('sm_upload_fail','上传失败'),'error');
+      }
+    } catch(err){
+      showToast(_t('sm_upload_fail','上传失败')+': '+err.message,'error');
+    }
+  };
+  xhr.onerror = function(){ prog.classList.remove('show'); showToast(_t('sm_upload_fail','上传失败'),'error'); };
+  xhr.ontimeout = function(){ prog.classList.remove('show'); showToast('上传等待超时，请检查网络后重试','error'); };
+  xhr.send(fd);
+}
+
+function probeModel(){
+  var modelFile = document.getElementById('f_model_file').value;
+  var engine = document.getElementById('f_inference_engine').value;
+  if(!modelFile){ showToast(_t('sm_no_model_file','请先上传模型文件'),'warning'); return; }
+  var box = document.getElementById('probeResult');
+  box.classList.add('show');
+  box.innerHTML = '<div class="row"><span>'+_t('index_loading','加载中...')+'</span></div>';
+  var taskType = document.getElementById('f_task_type').value;
+  var algoType = document.getElementById('f_algorithm_type').value;
+  Api.post('/smallmodel/openProbe', {model_file: modelFile, engine: engine, task_type: taskType, algorithm_type: algoType}).then(function(res){
+    if(res && res.code===1000 && res.data){
+      var d = res.data;
+      var html = '';
+      if(d.error) html += '<div class="row err">'+escapeHtml(d.error)+'</div>';
+      html += '<div class="row"><span>'+_t('sm_engine','推理引擎')+'</span><b>'+escapeHtml(d.engine||'')+(d.available?' ✓':' ✗')+'</b></div>';
+      if(d.version) html += '<div class="row"><span>'+_t('sm_version','版本')+'</span><b>'+escapeHtml(d.version)+'</b></div>';
+      if(d.input_shape) html += '<div class="row"><span>'+_t('sm_input_shape','输入 shape')+'</span><b>'+escapeHtml(JSON.stringify(d.input_shape))+'</b></div>';
+      if(d.output_shape) html += '<div class="row"><span>'+_t('sm_output_shape','输出 shape')+'</span><b>'+escapeHtml(JSON.stringify(d.output_shape))+'</b></div>';
+      if(d.input_size_inferred){
+        html += '<div class="row"><span>'+_t('sm_inferred_size','推断分辨率')+'</span><b>'+d.input_size_inferred[0]+'×'+d.input_size_inferred[1]+'</b></div>';
+        document.getElementById('f_input_width').value = d.input_size_inferred[0];
+        document.getElementById('f_input_height').value = d.input_size_inferred[1];
+      }
+      if(d.embedding_dim) html += '<div class="row"><span>'+_t('sm_reid_embedding_dim','特征维度')+'</span><b>'+d.embedding_dim+'</b></div>';
+      if(d.labels && d.labels.length){
+        html += '<div class="row"><span>'+_t('sm_labels_count','类别数')+'</span><b>'+d.labels.length+'</b></div>';
+        document.getElementById('f_labels').value = d.labels.join('\n');
+      }
+      if(d.model_file_size) html += '<div class="row"><span>'+_t('sm_file_size','文件大小')+'</span><b>'+formatSize(d.model_file_size)+'</b></div>';
+      box.innerHTML = html;
+    } else {
+      box.innerHTML = '<div class="row err">'+escapeHtml(res?res.msg:_t('msg_unknown_error','失败'))+'</div>';
+    }
+  });
+}
+
+function submitAlgorithm(){
+  var id = document.getElementById('f_id').value;
+  var name = document.getElementById('f_name').value.trim();
+  if(!name){ showToast(_t('sm_name_required','请填写小模型名称'),'warning'); return; }
+  var devSel = document.getElementById('f_device');
+  var devOpt = devSel.options[devSel.selectedIndex];
+  if(!devOpt || devOpt.disabled){
+    showToast(_t('device_select_unavailable','该推理设备在当前平台不可用，请重新选择'),'warning');
+    return;
+  }
+  var labelsText = document.getElementById('f_labels').value;
+  var labelsArr = labelsText.split(',').map(function(s){return s.trim();}).filter(function(s){return s;});
+  var payload = {
+    name: name,
+    algorithm_type: document.getElementById('f_algorithm_type').value,
+    task_type: document.getElementById('f_task_type').value,
+    inference_engine: document.getElementById('f_inference_engine').value,
+    device: devSel.value,
+    model_file: document.getElementById('f_model_file').value.trim(),
+    model_file_size: parseInt(document.getElementById('f_model_file_size').value, 10) || 0,
+    input_width: parseInt(document.getElementById('f_input_width').value, 10) || 640,
+    input_height: parseInt(document.getElementById('f_input_height').value, 10) || 640,
+    conf_threshold: parseFloat(document.getElementById('f_conf_threshold').value) || 0.4,
+    iou_threshold: parseFloat(document.getElementById('f_iou_threshold').value) || 0.5,
+    labels: labelsArr,
+    state: parseInt(document.getElementById('f_state').value, 10),
+    is_default: parseInt(document.getElementById('f_is_default').value, 10),
+  };
+  var url = id ? '/smallmodel/openEdit' : '/smallmodel/openAdd';
+  if(id) payload.id = parseInt(id, 10);
+  Api.post(url, payload).then(function(res){
+    if(!res){ showToast(_t('msg_unknown_error','失败'),'error'); return; }
+    showToast(res.msg || (res.code===1000?_t('msg_success','成功'):_t('msg_unknown_error','失败')), res.code===1000?'success':'error');
+    if(res.code===1000){ closeAlgModal(); loadAlgorithms(); }
+  });
+}
+
+function delAlgorithm(id){
+  confirmDialog(_t('sm_del_confirm','确认删除该小模型？'), function(){
+    Api.post('/smallmodel/openDel', {id: id}).then(function(res){
+      showToast(res.msg, res.code===1000?'success':'error');
+      loadAlgorithms();
+    });
+  });
+}
+
+function setActive(id){
+  Api.post('/smallmodel/openSetActive', {id: id}).then(function(res){
+    showToast(res.msg, res.code===1000?'success':'error');
+    loadAlgorithms();
+  });
+}
+
+function goTestAlgorithm(id){
+  window.location.href = '/smallmodel/test?id=' + encodeURIComponent(id);
+}
+
+document.addEventListener('keydown', function(e){
+  if(e.key==='Escape'){
+    if(document.getElementById('algModal').classList.contains('show')) closeAlgModal();
+  }
+});
+
+loadEngines();
+loadAlgorithms();
+checkModels();
+</script>
+{% endblock %}

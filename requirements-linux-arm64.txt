@@ -1,0 +1,18 @@
+# 裁剪后的 ARM64 (RK3568) 依赖 —— 去掉 CUDA / ONNXRuntime-GPU / PyTorch / OpenVINO
+# 安装: pip install -r requirements-linux-arm64.txt -i https://mirrors.ustc.edu.cn/pypi/simple
+Django==5.0.4
+gunicorn==23.0.0
+psutil==7.2.2
+requests==2.28.2
+xlrd==1.2.0
+openpyxl==3.1.2
+onvif_zeep==0.2.12
+pillow==10.4.0
+cryptography==46.0.4
+opencv-python==4.10.0.84
+onnx==1.23.2
+# CPU 推理兜底（原 demo 里的 ONNX 模型；无 GPU/CUDA 依赖）
+onnxruntime==1.30.0
+openai>=2.0.0
+# NPU 推理（与板载 librknnrt 2.3.2 匹配，cp311/aarch64 wheel）
+rknn-toolkit-lite2==2.3.2
