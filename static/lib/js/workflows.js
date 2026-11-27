@@ -348,8 +348,18 @@
     state.bindingSaved = bindingSignature();
   }
 
+  function hasPendingGeometry() {
+    const editor = state.geometryEditor;
+    if (!editor?.slot) return false;
+    if (editor.rectPending) return true;
+    if (!editor.points.length) return false;
+    const shapes = slotShapes(state.bindingGeometry[editor.slot]);
+    const current = editor.index === null || editor.index >= shapes.length ? null : shapes[editor.index];
+    return JSON.stringify(current) !== JSON.stringify(editor.points);
+  }
+
   function bindingDirty() {
-    return Boolean(state.bindingSaved && bindingSignature() !== state.bindingSaved);
+    return Boolean(state.bindingSaved && (bindingSignature() !== state.bindingSaved || hasPendingGeometry()));
   }
 
   function selectedNode() {
@@ -4374,6 +4384,12 @@
     $("#geometryMessage").className = "workflow-hint";
     $("#geometryPlaceholder").hidden = false;
     $("#geometryPlaceholder").textContent = "正在连接摄像头…";
+    const dialog = $("#bindingModal .wf-binding-dialog");
+    if (dialog) dialog.classList.remove("is-theater");
+    if ($("#bindingTheater")) {
+      $("#bindingTheater").textContent = "⛶ 放大画面";
+      $("#bindingTheater").setAttribute("aria-pressed", "false");
+    }
     $("#bindingModal").classList.add("is-open");
     $("#bindingModal").setAttribute("aria-hidden", "false");
     document.documentElement.classList.add("wf-binding-modal-open");
@@ -4408,7 +4424,10 @@
       return;
     }
     const [name, meta] = entries[0];
-    activateSlot(name, meta.shape, null);
+    // 打开已有布控时把第一个已画图形载入编辑器，用户才能看到并微调；
+    // 传 null 会当成“新画一个”，画布上反而是空的。
+    const shapes = slotShapes(state.bindingGeometry[name]);
+    activateSlot(name, meta.shape, shapes.length ? 0 : null);
   }
 
   function activateSlot(name, shape, index = null) {
@@ -4769,6 +4788,10 @@
       return;
     }
     editor.finished = true;
+    const slot = commitEditorGeometry();
+    if (slot) toast(`图形已应用到「${slot}」，点「保存布控」后生效`);
+    renderBindingSlots();
+    renderSlotTabs();
     redrawGeometry();
     updateGeometryTools();
   }
@@ -4795,7 +4818,6 @@
       button.disabled = !editor.slot || (editor.shape === "line" ? mode !== "line" : mode === "line");
     }
     const valid = geometryValid(editor.points, editor.shape);
-    $("#geometrySave").disabled = !editor.slot || !valid || Boolean(editor.error);
     $("#geometryFinish").disabled = !editor.slot || editor.finished || !valid;
     const count = editor.points.length;
     let text;
@@ -4804,23 +4826,6 @@
     else if (editor.mode === "rect") text = editor.rectPending ? "已定起点，点击对角点" : (editor.finished ? "矩形已闭合" : "点击两个对角点");
     else text = `${count} 个点${editor.finished ? " · 已闭合" : " · 点击“完成图形”闭合"}`;
     $("#geometryPoints").textContent = text;
-  }
-
-  function saveGeometrySlot() {
-    const editor = state.geometryEditor;
-    if (!editor) return;
-    if (!editor.slot) return toast("请先在右侧选择一个区域或方向线槽位", true);
-    if (!geometryValid(editor.points, editor.shape)) {
-      toast(editor.shape === "line" ? "请先绘制两个不同的端点" : "请先绘制一个有效区域", true);
-      return;
-    }
-    const slot = commitEditorGeometry();
-    editor.finished = true;
-    renderBindingSlots();
-    renderSlotTabs();
-    updateGeometryTools();
-    redrawGeometry();
-    toast(`图形已保存到「${slot}」，点「保存布控」后生效`);
   }
 
   const STATUS_META = {
@@ -6364,7 +6369,18 @@
       closeBindingModal();
       await resetBindingForm();
     });
-    $("#geometrySave").addEventListener("click", saveGeometrySlot);
+    $("#bindingTheater")?.addEventListener("click", () => {
+      const dialog = $("#bindingModal .wf-binding-dialog");
+      if (!dialog) return;
+      const theater = dialog.classList.toggle("is-theater");
+      const button = $("#bindingTheater");
+      button.textContent = theater ? "⛶ 退出放大" : "⛶ 放大画面";
+      button.setAttribute("aria-pressed", String(theater));
+      requestAnimationFrame(() => {
+        resizeGeometryCanvas();
+        redrawGeometry();
+      });
+    });
     $("#geometryUndo").addEventListener("click", undoGeometryPoint);
     $("#geometryClear").addEventListener("click", clearGeometryPoints);
     $("#geometryFinish").addEventListener("click", finishGeometryPoints);
@@ -8342,6 +8358,21 @@
     const stream = Number($("#bindingStream").value || $("#bindingCamera").value || 0);
     if (!stream) throw new Error("请选择摄像头");
     await ensureBindingSlots();
+    // 兼容旧弹窗的习惯：画完直接点「保存布控」就应该落盘，不需要先点
+    // 「保存当前图形」。这里把当前编辑器里的图形提交到槽位后再统一校验。
+    const editor = state.geometryEditor;
+    if (editor?.rectPending) {
+      throw new Error("矩形还没画完：请在画面上点击对角点");
+    }
+    if (editor?.slot && editor.points.length) {
+      if (!geometryValid(editor.points, editor.shape)) {
+        throw new Error(editor.shape === "line"
+          ? "方向线还没画完：请点击两个不同的端点"
+          : "区域还没画完：至少需要三个不重合的点");
+      }
+      commitEditorGeometry();
+      editor.finished = true;
+    }
     const geometry = {};
     const missing = [];
     for (const [name, meta] of state.bindingSlots) {

@@ -10,7 +10,7 @@
 {% block nav_workflow_reports %}{% if workflow_panel == 'reports' %}active{% endif %}{% endblock %}
 {% block nav_workflow_samples %}{% if workflow_panel == 'samples' %}active{% endif %}{% endblock %}
 {% block nav_workflow_integrations %}{% if workflow_panel == 'integrations' %}active{% endif %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261127-58">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261127-60">{% endblock %}
 {% block content %}
 <main class="workflow-app" id="workflowApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}" data-panel="{{ workflow_panel }}" data-workflow-id="{{ workflow_id }}">
   <section class="workflow-view{% if workflow_panel == 'editor' %} is-active{% endif %}" data-panel="editor">
@@ -419,7 +419,10 @@
     <div class="workflow-geometry-dialog wf-binding-dialog" role="dialog" aria-modal="true" aria-labelledby="bindingFormTitle">
       <header class="workflow-geometry-head">
         <div><h2 id="bindingFormTitle">新建布控</h2><p id="bindingFormHint">一个摄像头可以绑定多条流程，每条布控独立设置区域和采样帧率。</p></div>
-        <button id="bindingModalClose" type="button" aria-label="关闭布控编辑">×</button>
+        <div class="wf-binding-head-actions">
+          <button id="bindingTheater" type="button" class="wf-ghost" title="放大画面，暂时隐藏右侧配置">⛶ 放大画面</button>
+          <button id="bindingModalClose" type="button" aria-label="关闭布控编辑">×</button>
+        </div>
       </header>
       <div class="wf-binding-body">
         <section class="wf-binding-view">
@@ -429,59 +432,67 @@
             <span id="bindingCameraState" class="wf-binding-camera-state" role="status"></span>
           </div>
           <div id="bindingSlotTabs" class="wf-slot-tabs" role="tablist" aria-label="区域槽位"></div>
+          <div class="workflow-geometry-tools wf-binding-draw-tools">
+            <span class="wf-binding-tool-label">绘制</span>
+            <button id="geometryModeRect" type="button">▭ 矩形</button>
+            <button id="geometryModePolygon" type="button">⬠ 多边形</button>
+            <button id="geometryModeLine" type="button">→ 方向线</button>
+            <span class="workflow-geometry-sep"></span>
+            <button id="geometryUndo" type="button">撤销</button>
+            <button id="geometryClear" type="button">清除</button>
+            <button id="geometryFinish" type="button">✓ 完成图形</button>
+            <span id="geometryPoints" class="workflow-geometry-points"></span>
+          </div>
           <div id="geometryStage" class="workflow-geometry-stage">
             <div id="geometryPlayer"></div>
             <canvas id="geometryCanvas"></canvas>
             <div id="geometryPlaceholder" class="workflow-geometry-placeholder">正在连接摄像头…</div>
           </div>
-          <div class="workflow-geometry-tools wf-binding-draw-tools">
-            <button id="geometryModeRect" type="button">矩形</button>
-            <button id="geometryModePolygon" type="button">多边形</button>
-            <button id="geometryModeLine" type="button">方向线</button>
-            <span class="workflow-geometry-sep"></span>
-            <button id="geometryUndo" type="button">撤销</button>
-            <button id="geometryClear" type="button">清除</button>
-            <button id="geometryFinish" type="button">完成图形</button>
-            <span id="geometryPoints" class="workflow-geometry-points"></span>
-          </div>
-          <footer class="workflow-geometry-foot wf-binding-view-foot">
+          <div class="wf-binding-hint-bar">
             <span id="geometryMessage" class="workflow-hint">选择右侧槽位后，直接在画面上绘制。</span>
-            <span class="workflow-geometry-actions"><button id="geometrySave" type="button" class="wf-primary">保存当前图形</button></span>
-          </footer>
+          </div>
         </section>
         <aside class="wf-binding-config">
-          <div class="wf-binding-fields">
-            <label>业务流程<select id="bindingWorkflow"></select></label>
-            <label>绑定版本<select id="bindingVersion"></select></label>
-            <label>布控名称<input id="bindingName" maxlength="120" placeholder="例如：东门入侵检测"></label>
-            <label class="wf-rate-field">采样频率
-              <span class="wf-rate-inputs">每 <input id="bindingFpsSeconds" type="number" min="0.2" max="60" step="0.1" value="2" aria-label="采样间隔秒数"> 秒 <input id="bindingFpsFrames" type="number" min="1" max="720" step="1" value="1" aria-label="采样帧数"> 帧</span>
-              <small id="bindingFpsHint" class="wf-rate-hint">≈ 0.5 帧/秒</small>
-              <input id="bindingFps" type="hidden" value="0.5">
-            </label>
-            <p class="workflow-hint">生产识别频率只在这里设置；调试和演练帧率仅用于模拟。</p>
-            <div class="wf-channel-field">
-              <div class="wf-channel-head"><span>告警渠道</span><small>按摄像头保存，所有流程共用</small></div>
-              <div id="bindingChannels" class="wf-channel-checks"></div>
-              <p class="workflow-hint">未选择时沿用「通知设置」里的全部摄像头/分组渠道。</p>
+          <section class="wf-binding-section">
+            <div class="wf-binding-section-head"><h3>基础信息</h3><span>这一条布控</span></div>
+            <div class="wf-binding-fields">
+              <label>业务流程<select id="bindingWorkflow"></select></label>
+              <label>绑定版本<select id="bindingVersion"></select></label>
+              <label>布控名称<input id="bindingName" maxlength="120" placeholder="例如：东门入侵检测"></label>
             </div>
-            <label class="workflow-check"><input id="bindingEnabled" type="checkbox" checked>启用流程</label>
-          </div>
-          <p id="bindingVersionHint" class="workflow-hint">布控创建后固定使用所选版本；之后发布新版本不会自动影响这条布控，需要手动升级。</p>
-          <div class="workflow-geometry-panel">
-            <div class="workflow-geometry-panel-head"><h3>区域与方向线</h3><span id="bindingGeometryHint">选择已发布版本后显示需要绘制的槽位。</span></div>
+            <p id="bindingVersionHint" class="workflow-hint">布控创建后固定使用所选版本；之后发布新版本不会自动影响这条布控，需要手动升级。</p>
+          </section>
+          <section class="wf-binding-section">
+            <div class="wf-binding-section-head"><h3>检测规则</h3><span>按摄像头独立</span></div>
+            <div class="wf-binding-fields">
+              <label class="wf-rate-field">采样频率
+                <span class="wf-rate-inputs">每 <input id="bindingFpsSeconds" type="number" min="0.2" max="60" step="0.1" value="2" aria-label="采样间隔秒数"> 秒 <input id="bindingFpsFrames" type="number" min="1" max="720" step="1" value="1" aria-label="采样帧数"> 帧</span>
+                <small id="bindingFpsHint" class="wf-rate-hint">≈ 0.5 帧/秒</small>
+                <input id="bindingFps" type="hidden" value="0.5">
+              </label>
+              <div class="wf-channel-field">
+                <div class="wf-channel-head"><span>告警渠道</span><small>按摄像头保存，所有流程共用</small></div>
+                <div id="bindingChannels" class="wf-channel-checks"></div>
+                <p class="workflow-hint">未选择时沿用「通知设置」里的全部摄像头/分组渠道。</p>
+              </div>
+              <label class="workflow-check"><input id="bindingEnabled" type="checkbox" checked>启用流程</label>
+            </div>
+            <p class="workflow-hint">生产识别频率只在这里设置；调试和演练帧率仅用于模拟。</p>
+          </section>
+          <section class="wf-binding-section">
+            <div class="wf-binding-section-head"><h3>区域与方向线</h3><span id="bindingGeometryHint">选择已发布版本后显示需要绘制的槽位。</span></div>
             <p class="workflow-hint">判定顺序：YOLO 先识别目标，再由对应判定节点使用你为当前摄像头画的区域/方向线判断是否命中。区域属于布控，同一个流程挂到不同摄像头可以画在不同位置。</p>
             <div id="bindingSlots" class="workflow-geometry-slots"><p class="workflow-hint">暂无需要绘制的区域或方向线。</p></div>
             <details class="workflow-geometry-json"><summary>查看几何数据</summary><pre id="bindingGeometry">{}</pre></details>
-          </div>
-          <div class="workflow-geometry-panel">
-            <div class="workflow-geometry-panel-head"><h3>这条布控的参数</h3><span id="bindingOverrideHint">选择已发布版本后，这里会列出这条布控可以单独调整的参数。</span></div>
+          </section>
+          <section class="wf-binding-section">
+            <div class="wf-binding-section-head"><h3>这条布控的参数</h3><span id="bindingOverrideHint">选择已发布版本后，这里会列出这条布控可以单独调整的参数。</span></div>
             <div id="bindingOverrides" class="wf-override-list"></div>
-          </div>
+          </section>
         </aside>
       </div>
       <footer class="workflow-geometry-foot wf-binding-modal-foot">
-        <span class="workflow-hint">保存后会热更新这路摄像头，不影响其他布控。</span>
+        <span class="workflow-hint">画完图形直接点「保存布控」即可；保存后会热更新这路摄像头，不影响其他布控。</span>
         <span class="workflow-geometry-actions"><button id="clearBinding" type="button">取消</button><button id="saveBinding" type="button" class="wf-cta">保存布控</button></span>
       </footer>
     </div>
@@ -525,5 +536,5 @@
 </main>
 <script src="{% static 'lib/drawflow/drawflow.min.js' %}?v=0.0.60" defer></script>
 <script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}" defer></script>
-<script src="{% static 'lib/js/workflows.js' %}?v=20261127-58" defer></script>
+<script src="{% static 'lib/js/workflows.js' %}?v=20261127-60" defer></script>
 {% endblock %}

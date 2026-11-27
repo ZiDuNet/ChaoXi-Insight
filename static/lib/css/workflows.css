@@ -1292,10 +1292,29 @@ body.workflow-editor-body .content-wrap{overflow:hidden}
 .wf-slot-tab.is-active .wf-slot-tab-state{color:#175cd3}
 .wf-slot-tabs-empty{color:#667085;font-size:12px;padding:5px 2px}
 .wf-binding-view .workflow-geometry-stage{flex:1;min-height:0}
-.wf-binding-draw-tools{border-top:1px solid #1f2a3d;border-bottom:0;background:#f8fafc;padding:8px 12px}
+.wf-binding-draw-tools{border-top:0;border-bottom:1px solid #eaecf0;background:#f8fafc;padding:8px 12px}
 .wf-binding-view-foot{background:#f8fafc;padding:10px 14px}
 .wf-binding-view-foot .workflow-hint{max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wf-binding-config{display:flex;flex-direction:column;gap:10px;min-width:0;overflow:auto;padding:14px;background:#fff;overscroll-behavior:contain}
+.wf-binding-head-actions{display:flex;align-items:center;gap:8px}
+.wf-binding-head-actions>button{min-height:32px;padding:4px 11px;font-size:12px}
+.wf-binding-tool-label{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
+.wf-binding-hint-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex:0 0 auto;
+  min-height:42px;padding:8px 12px;border-top:1px solid #1f2a3d;background:#f8fafc}
+.wf-binding-hint-bar .workflow-hint{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wf-binding-section{display:flex;flex-direction:column;gap:8px;padding:10px 11px 11px;border:1px solid #eef2f5;
+  border-radius:9px;background:#fff}
+.wf-binding-section-head{display:flex;align-items:baseline;justify-content:space-between;gap:8px;
+  padding-bottom:7px;border-bottom:1px solid #f2f4f7}
+.wf-binding-section-head h3{margin:0;font-size:12px;font-weight:700;color:#334155}
+.wf-binding-section-head span{max-width:62%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  color:#94a3b8;font-size:10.5px;text-align:right}
+.wf-binding-section .workflow-hint{margin:0}
+.wf-binding-dialog.is-theater{width:min(1800px,99vw)}
+.wf-binding-dialog.is-theater .wf-binding-body{grid-template-columns:minmax(0,1fr)}
+.wf-binding-dialog.is-theater .wf-binding-config{display:none}
+.wf-binding-dialog.is-theater .wf-binding-view{border-right:0}
+.wf-binding-dialog.is-theater .workflow-geometry-stage{min-height:520px}
 .wf-binding-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .wf-binding-fields label{display:grid;gap:5px;color:#475467;font-size:12px}
 .wf-binding-fields label:first-child,.wf-binding-fields label:nth-child(3){grid-column:1/-1}
