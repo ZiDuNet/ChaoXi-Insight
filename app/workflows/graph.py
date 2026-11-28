@@ -146,7 +146,7 @@ NODES = {
                 mode=field("使用方式", "select", "auto", choices={"auto": "自动（按已配置字段/场景）",
                             "understand": "画面理解（提取字段）", "judge": "场景判定（是/否/不确定）",
                             "both": "理解 + 判定"}),
-                prompt=field("提示词", "textarea", "", required=True),
+                prompt=field("提示词", "textarea", "只根据画面中可见的证据判断；看不清输出 unknown，不猜测。", required=True),
                 scenes=field("场景定义", "scenes", []), fields_out=field("提取字段", "tags", []),
                 image=field("图像来源", "select", "input", choices={
                     "input": "当前图像（上游裁剪后）", "original": "整帧原图（摄像机画面）",
@@ -193,6 +193,113 @@ NODES = {
                    reason=field("样本来源说明", "text", ""),
                    metadata=field("样本元数据映射", "metadata", {})),
 }
+
+# 字段级说明：编辑器会把这段文字显示在控件下方，避免用户靠猜。
+# 不同节点里同名 key 的语义基本一致，所以按 key 复用，特殊节点再单独覆盖。
+FIELD_HELP = {
+    "labels": "只保留这些类别；不选表示使用模型返回的全部类别（检测节点发布前至少要选一个）。",
+    "min_score": "低于该置信度的目标会被丢弃。数值越小越容易检出，误报也越多。",
+    "iou": "相邻两帧目标框的重叠阈值，用来维持同一条轨迹；目标移动快或帧率低时可适当调低。",
+    "missed": "目标连续丢失多少帧后才判定离开；调大更抗遮挡，但离场反应会变慢。",
+    "grace": "区域清空后需要持续多久才重新武装，避免同一个人反复进出时重复触发。",
+    "seconds": "持续满足条件的秒数；实际精度取决于这条布控的采样帧率。",
+    "count": "区域内同时出现的目标数量阈值，达到即触发。",
+    "direction": "只统计指定方向；「双向」表示两个方向都算。",
+    "angle": "期望的运动方向角度；0 度向右、90 度向下（按画面坐标），180 度向左、270 度向上。",
+    "tolerance": "允许偏离期望方向的角度范围，越大越宽松，也越容易把斜向运动算进来。",
+    "displacement": "两帧之间最小位移占画面的比例，用来过滤目标抖动，避免原地晃动被当成方向变化。",
+    "once": "开启后同一轨迹同方向只触发一次，适合计数；关闭则每次跨越都计数。",
+    "sensitivity": "画面变化面积占比阈值；越小越敏感，也越容易被光照、树叶或噪声误触发。",
+    "model": "选择已发布的 YOLO 模型；发布会固定权重摘要，之后换模型需要重新发布。",
+    "image": "选择送进模型或大模型的图像：当前图像是上游裁剪后的小图，整帧原图会忽略裁剪。",
+    "padding": "裁剪目标框时向外扩展的比例，避免切掉头、手、脚。",
+    "limit": "每帧最多处理的目标数，超出部分丢弃，防止瞬时人多打满算力。",
+    "mode": "决定这个节点的工作方式；不同节点的可选项含义见下方说明。",
+    "prompt": "告诉大模型要看什么。建议写清「什么算、什么不算、看不清输出 unknown」。",
+    "scenes": "每个场景是一句可以用是/否/不确定回答的问题，下游按场景标识分支。",
+    "fields_out": "需要从画面提取的结构化字段，下游用 {{vision.fields.xxx}} 引用。",
+    "key": "英文 snake_case 标识，用于下游区分和统计，不建议用中文或空格。",
+    "path": "从上游数据里取值的字段路径，可从下拉建议中选择，也可直接输入。",
+    "op": "比较方式；「有值 / 包含」适合判断字段是否存在或文本是否包含关键字。",
+    "value": "比较值；字符串写成带引号的形式，布尔值写 true / false。",
+    "scope": "决定去重粒度：整条布控共用一次触发，还是每个目标各自触发。",
+    "connector": "选择已授权的第三方连接器；只允许白名单内的只读 GET。",
+    "query": "第三方接口的查询参数名，会拼到连接器 URL 上。",
+    "flag": "返回 JSON 中表示「记录有效」的字段路径，例如 valid 或 data.exists。",
+    "select": "只保留这些结果字段给下游使用，其它字段会被丢弃。",
+    "collection": "选择知识库集合；检索结果会作为大模型提示词的参考。",
+    "kind": "事件类型标识，用于事件时间线筛选和报表统计。",
+    "title": "展示在事件时间线、告警和通知里的名称，建议用业务语言。",
+    "status": "事件写入后的初始状态，影响是否需要人工复核。",
+    "evidence": "是否保存触发时刻的原图作为证据；关闭后事件没有回看图片。",
+    "metric": "计数指标标识，同一指标会累加；不同业务请用不同标识。",
+    "period": "统计周期；「班次」会按下面的班次起始小时切分。",
+    "shift_hour": "班次开始小时，例如 8 表示 08:00 到次日 08:00。",
+    "forward": "正向达到该值时从 threshold 端口输出；0 表示不按正向阈值触发。",
+    "reverse": "反向达到该值时从 threshold 端口输出；0 表示不按反向阈值触发。",
+    "severity": "告警等级，影响通知渠道、看板颜色和升级策略。",
+    "require_review": "开启后先生成待复核事件，人工确认后才发送通知。",
+    "policy": "「自动核验或人工确认后」会自动发送；「只在人工确认后」必须人工点确认。",
+    "dataset": "样本写入的目标数据集，可在「训练样本」里创建。",
+    "reason": "记录样本来源，便于后续按场景筛选和复盘。",
+    "metadata": "额外的 JSON 元数据，会原样写入样本，方便对接外部标注系统。",
+    "at": "每天固定时刻，24 小时制，多个时刻用逗号分隔，例如 08:00,12:30,18:00。",
+}
+
+# 首次搭建不需要改的参数，收进「高级参数」折叠区，减少右侧面板的压迫感。
+ADVANCED_FIELDS = {
+    "intrusion": {"iou", "missed", "grace"},
+    "zone_density": {"iou", "missed"},
+    "zone_dwell": {"iou", "missed"},
+    "line_crossing": {"iou", "missed"},
+    "direction": {"tolerance", "displacement"},
+    "crop": {"limit"},
+    "knowledge": {"limit"},
+    "count": {"shift_hour"},
+    "sample": {"metadata"},
+}
+
+FIELD_PLACEHOLDERS = {
+    ("vlm", "prompt"): "例如：判断画面中是否有人正在吸烟；仅手持烟盒不算，看不清输出 unknown。",
+    ("record", "kind"): "例如 intrude / smoking / vehicle_passage",
+    ("record", "title"): "例如 东门区域入侵",
+    ("alarm", "kind"): "例如 entered_zone / smoking",
+    ("alarm", "title"): "例如 东门区域入侵告警",
+    ("knowledge", "collection"): "例如 安全作业规范",
+    ("knowledge", "query"): "例如 动火作业需要哪些防护",
+    ("lookup", "query"): "例如 box_code",
+    ("sample", "reason"): "例如 低置信度复核样本",
+    ("condition", "path"): "例如 vision.fields.box_code",
+    ("condition", "value"): "例如 \"SMOKE\" 或 true",
+    ("interval", "at"): "08:00,12:30,18:00",
+    ("vlm", "fields_out"): "例如 box_code, person_name",
+}
+
+# 个别字段在不同节点里语义不同，需要单独覆盖通用说明。
+FIELD_HELP_BY_NODE = {
+    ("vlm", "model"): "选择已发布的视觉大模型；发布会固定模型配置，之后换模型需要重新发布。",
+    ("interval", "mode"): "固定间隔＝从分析启动开始每 N 秒放行一帧；每天固定时刻＝每天到点放行一帧。",
+    ("interval", "seconds"): "固定间隔的秒数，例如 600 表示每 10 分钟。",
+    ("merge", "mode"): "任一分支＝哪一路先到就继续；等待所有输入＝同一帧两路都到齐才继续。",
+    ("scene", "key"): "对应视觉大模型「场景定义」里的场景标识，例如 smoking。",
+    ("scene", "min_score"): "场景置信度达到该值才走 hit 分支，否则走 miss。",
+    ("cooldown", "scope"): "整条布控＝所有目标共用一个冷却；逐目标＝每个目标单独冷却。",
+    ("intrusion", "scope"): "区域占用＝同一区域只报一次；逐目标＝每个目标各报一次。",
+    ("area", "scope"): "区域占用＝同一区域只报一次；逐目标＝每个目标各报一次。",
+}
+
+for _node_name, _node_definition in NODES.items():
+    _advanced = ADVANCED_FIELDS.get(_node_name, set())
+    for _field_name, _field_spec in _node_definition["fields"].items():
+        if _field_name == "input_map":
+            continue
+        _field_spec.setdefault(
+            "help", FIELD_HELP_BY_NODE.get((_node_name, _field_name), FIELD_HELP.get(_field_name, "")))
+        if _field_name in _advanced:
+            _field_spec["advanced"] = True
+        _placeholder = FIELD_PLACEHOLDERS.get((_node_name, _field_name))
+        if _placeholder and not _field_spec.get("placeholder"):
+            _field_spec["placeholder"] = _placeholder
 
 NODE_HELP = {
     "intrusion": "业务节点：检测到目标进入布控区域就触发。内部自动完成多帧跟踪和区域判定，不需要手动接「多帧跟踪」「区域在场」。",

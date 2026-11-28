@@ -10,7 +10,7 @@
 {% block nav_workflow_reports %}{% if workflow_panel == 'reports' %}active{% endif %}{% endblock %}
 {% block nav_workflow_samples %}{% if workflow_panel == 'samples' %}active{% endif %}{% endblock %}
 {% block nav_workflow_integrations %}{% if workflow_panel == 'integrations' %}active{% endif %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261127-60">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-1">{% endblock %}
 {% block content %}
 <main class="workflow-app" id="workflowApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}" data-panel="{{ workflow_panel }}" data-workflow-id="{{ workflow_id }}">
   <section class="workflow-view{% if workflow_panel == 'editor' %} is-active{% endif %}" data-panel="editor">
@@ -411,6 +411,7 @@
         <section><h4>5. 端口与分支</h4><p>鼠标停在圆点上可以看到端口名。一条线只传该端口的数据：例如「画面变化」的 <code>changed</code> 和 <code>still</code> 是两条不同分支。普通节点只有一个输入，多条分支要汇合时接「汇合」节点。</p></section>
         <section id="helpDualTrigger"><h4>6. 事件触发 + 定时触发</h4><p>同一路摄像头可以同时挂两个独立触发入口：一条「视频输入 → YOLO 检测 → 目标出现触发 → 视觉大模型复核 → 告警」由识别事件触发；另一条「定时触发 → 视觉大模型巡检 → 入库/通知」由时间触发，定时触发可以直接从视频输入接出，也可以不接上游独立作为入口。定时触发使用这条布控摄像头的当前画面，支持固定间隔和每天固定时刻（<code>08:00,12:30,18:00</code>，按服务器本地时间；计划时刻后 10 分钟内到达的画面会补触发一次，超过 10 分钟不补发）。两条链互不影响；需要合并结果时再接「分支汇合」节点。调试时如果还没到计划时刻，可勾选「强制定时」立即执行定时分支；该开关只影响本次调试，不会改动线上定时状态。</p></section>
         <section><h4>7. 保存、发布与生效</h4><p><b>保存</b>只改草稿；<b>发布</b>生成不可变版本。每条布控在创建时固定一个版本，<b>发布新版本不会自动改变已布控摄像头</b>。升级方式有两种：在「AI 布控」页对单条布控点「升级」，或在画布页顶部横幅「立即部署」把最新版本推给该流程的全部布控。新版本新增的槽位如果还没画，升级会照常完成并列出待补区域；区域绘制无效时才阻止升级。不同摄像头的区域位置不同，可以在一路摄像头上画好后，用布控卡片的「复制区域」再按单条布控微调。</p></section>
+        <section><h4>8. 节点怎么选（速查）</h4><p>想快速出结果时，优先用「业务」分组：区域入侵 / 人员密度 / 人员滞留 / 离岗检测 / 越线计数，一个节点就包含跟踪 + 区域 + 规则，不需要再手动接「多帧跟踪」「区域在场」。只有需要自定义组合时，才用「视觉 / 控制 / 后处理」里的实现节点。右侧参数默认值已适配大多数场景，不确定的收在「高级参数」里，保持默认即可；每个参数下方都有一句话说明。检测节点必须至少选择一个类别；视觉大模型按「理解 / 判定 / 理解 + 判定」选择使用方式。</p></section>
       </div>
       <footer class="workflow-modal-foot"><span class="workflow-hint">快捷键：Ctrl+S 保存 · F 适应画布 · Delete 删除选中节点 · 调试面板内 Ctrl+Enter 全流程 · Shift+Ctrl+Enter 到选中节点</span><div class="workflow-modal-actions"><button id="editorHelpDone" type="button" class="wf-cta">知道了</button></div></footer>
     </div>
@@ -536,5 +537,5 @@
 </main>
 <script src="{% static 'lib/drawflow/drawflow.min.js' %}?v=0.0.60" defer></script>
 <script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}" defer></script>
-<script src="{% static 'lib/js/workflows.js' %}?v=20261127-60" defer></script>
+<script src="{% static 'lib/js/workflows.js' %}?v=20261129-1" defer></script>
 {% endblock %}

@@ -828,6 +828,23 @@ class WorkflowGraphTests(TestCase):
                     self.assertTrue(help_text["label"], port)
                     self.assertTrue(help_text["detail"], port)
 
+    def test_node_fields_are_human_readable(self):
+        """字段标签必须是中文人话，高级参数必须有说明，方便快速搭建流程。"""
+        from app.workflows.graph import NODES
+
+        for name, spec in NODES.items():
+            with self.subTest(node=name):
+                labels = []
+                for key, field in spec["fields"].items():
+                    self.assertTrue(field.get("label"), f"{name}.{key} 缺少字段标签")
+                    self.assertNotEqual(field["label"], key, f"{name}.{key} 直接显示了英文标识")
+                    self.assertNotRegex(field["label"], r"[A-Za-z_]{4,}",
+                                        f"{name}.{key} 的标签混入了英文标识")
+                    if field.get("advanced"):
+                        self.assertTrue(field.get("help"), f"{name}.{key} 是高级参数但没有说明")
+                    labels.append(field["label"])
+                self.assertEqual(len(labels), len(set(labels)), f"{name} 存在重复字段标签")
+
     def test_node_contracts_expose_targets_and_input_help(self):
         from app.workflows.graph import INPUT_HELP, NODES
 
@@ -3642,14 +3659,15 @@ class WorkflowTenantIsolationTests(DatabaseTestCase):
             stream=stream, version=self.version, name=f"binding-{stream.pk}", geometry={}, fps=1)
             for stream in (self.mine, self.other, self.orphan)}
         self.assets, self.events = {}, {}
+        base = datetime.now().replace(microsecond=0) - timedelta(minutes=10)
         for index, stream in enumerate((self.mine, self.other, self.orphan), start=1):
             asset = WorkflowAsset.objects.create(stream=stream, path=f"assets/tenant-{index}.jpg", width=10,
-                                                height=10, size=8, captured_at=datetime(2026, 11, 27, 9))
+                                                height=10, size=8, captured_at=base)
             self.assets[stream.pk] = asset
             self.events[stream.pk] = WorkflowEvent.objects.create(
                 id=str(index) * 32, stream=stream, version=self.version, binding=self.bindings[stream.pk],
                 asset=asset, kind="entered_zone", title=f"event-{index}", severity="warning", status="pending",
-                occurred_at=datetime(2026, 11, 27, 9, index))
+                occurred_at=base + timedelta(minutes=index))
         self.dataset = WorkflowDataset.objects.create(name="tenant-dataset", labels=["person"])
         for index, stream in enumerate((self.mine, self.other), start=1):
             WorkflowSample.objects.create(id=str(index) * 32, dataset=self.dataset, version=self.version,

@@ -604,22 +604,43 @@
     const groups = new Map();
     for (const [type, definition] of Object.entries(state.bootstrap.nodes)) {
       if (type === "frame" || type === "observe" || type === "interval") continue;
-      if (query && !`${definition.label} ${definition.description || ""} ${type} ${nodePortSummary(definition)}`
+      if (query && !`${definition.label} ${definition.description || ""} ${definition.detail || ""} ${type} ${nodePortSummary(definition)}`
         .toLowerCase().includes(query)) continue;
       if (!groups.has(definition.group)) groups.set(definition.group, []);
       groups.get(definition.group).push([type, definition]);
     }
-    for (const [group, values] of groups) {
-      const heading = document.createElement("div");
+    const groupOrder = ["业务", "输入", "视觉", "控制", "后处理", "数据", "动作"];
+    const ordered = [...groups.entries()].sort((left, right) => {
+      const leftIndex = groupOrder.indexOf(left[0]);
+      const rightIndex = groupOrder.indexOf(right[0]);
+      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+    });
+    for (const [group, values] of ordered) {
+      const details = document.createElement("details");
+      details.className = `workflow-group${group === "后处理" ? " is-advanced" : ""}`;
+      details.open = Boolean(query) || group !== "后处理";
+      const heading = document.createElement("summary");
       heading.className = "workflow-group-title";
-      heading.textContent = group;
-      palette.append(heading);
+      const name = document.createElement("span");
+      name.textContent = group;
+      const count = document.createElement("span");
+      count.className = "workflow-group-count";
+      count.textContent = String(values.length);
+      heading.append(name);
+      if (group === "业务") {
+        const badge = document.createElement("em");
+        badge.className = "workflow-group-badge";
+        badge.textContent = "推荐";
+        heading.append(badge);
+      }
+      heading.append(count);
+      details.append(heading);
       const note = PALETTE_GROUP_HELP[group];
       if (note) {
         const help = document.createElement("p");
         help.className = "workflow-group-note";
         help.textContent = note;
-        palette.append(help);
+        details.append(help);
       }
       for (const [type, definition] of values) {
         const button = document.createElement("button");
@@ -633,8 +654,9 @@
         button.title = `${definition.label} · ${definition.description || type}\n${nodePortSummaryTitle(definition)}`;
         button.dataset.nodeType = type;
         button.addEventListener("click", () => addNode(type));
-        palette.append(button);
+        details.append(button);
       }
+      palette.append(details);
     }
     if (!palette.childElementCount) {
       const empty = document.createElement("p");
@@ -1079,7 +1101,7 @@
     const sourceDef = state.bootstrap.nodes[sourceItem.type];
     const targetDef = state.bootstrap.nodes[targetItem.type];
     const sourceType = issue.types[0] || sourceDef.outputs?.[port] || "";
-    const accepted = issue.accepted.map((type) => `${typeLabel(type)}（${type}）`).join(" / ");
+    const accepted = issue.accepted.map((type) => typeLabel(type)).join(" / ");
     const suggestions = issue.suggestions.map((entry) => entry.label).join("、");
     if (issue.blocked) {
       return `「${sourceDef.label}」.${port} 不能接到「${targetDef.label}」；`
@@ -1095,9 +1117,9 @@
     const types = outputTypesFor(sourceItem, port);
     const rawType = sourceDef.outputs?.[port] || "";
     const sourceType = types.size ? [...types][0] : rawType;
-    const current = `${rawType || sourceType}（${typeLabel(rawType || sourceType)}）`;
+    const current = typeLabel(rawType || sourceType);
     const needs = inputTypesOf(targetDef)
-      .map((type) => `${type}（${inputTypeLabel(targetDef, type)}）`).join(" / ")
+      .map((type) => inputTypeLabel(targetDef, type)).join(" / ")
       || "不接收上游输入";
     const issue = connectionIssue(sourceItem, port, targetItem);
     const suggestions = connectionTargets(sourceItem, port).slice(0, 3)
@@ -1114,8 +1136,9 @@
   function nodePortSummary(definition) {
     const inputs = inputTypesOf(definition);
     const outputs = [...new Set(Object.values(definition?.outputs || {}))];
-    const inputText = !inputs.length ? "入口" : inputs.length >= 8 ? "任意" : inputs.join("/");
-    const outputText = !outputs.length ? "—" : outputs.map((type) => type || "same").join("/");
+    const inputText = !inputs.length ? "入口" : inputs.length >= 8 ? "任意" : inputs.map(typeLabel).join("/");
+    const outputText = !outputs.length ? "—"
+      : outputs.map((type) => (type === "same" ? "任意" : typeLabel(type))).join("/");
     return `${inputText} → ${outputText}`;
   }
 
@@ -1947,8 +1970,9 @@
       for (const type of accepted) {
         const chip = document.createElement("code");
         chip.className = "workflow-contract-type";
-        chip.textContent = `${inputTypeLabel(definition, type)} · ${type}`;
-        chip.title = inputTypeDetail(definition, type) || `接受${typeLabel(type)}数据`;
+        chip.textContent = inputTypeLabel(definition, type);
+        chip.title = [type, inputTypeDetail(definition, type)].filter(Boolean).join(" · ")
+          || `接受${typeLabel(type)}数据`;
         chips.append(chip);
       }
       inputBlock.append(chips);
@@ -2024,7 +2048,8 @@
       const name = document.createElement("strong");
       name.textContent = port.label;
       const type = document.createElement("code");
-      type.textContent = `${port.name} · ${typeLabel(port.type)}`;
+      type.textContent = typeLabel(port.type);
+      type.title = port.name;
       portHead.append(index, name, type);
       card.append(portHead);
       if (port.detail) {
@@ -2081,9 +2106,13 @@
         const text = document.createElement("p");
         text.className = "workflow-hint";
         const sourceItem = state.graph.nodes.find((item) => item.id === state.edgeSelected.source);
+        const targetItem = state.graph.nodes.find((item) => item.id === state.edgeSelected.target);
+        const sourceLabel = state.bootstrap.nodes[sourceItem?.type]?.label || state.edgeSelected.source;
+        const targetLabel = state.bootstrap.nodes[targetItem?.type]?.label || state.edgeSelected.target;
         const info = outputPortInfo(sourceItem, state.edgeSelected.output);
-        text.textContent = `连接：${state.edgeSelected.source} · 输出 ${info ? `${info.index} ${info.label}` : state.edgeSelected.output}`
-          + ` → ${state.edgeSelected.target} · 输入`;
+        text.textContent = `连接：「${sourceLabel}」输出 ${info ? `${info.index} ${info.label}` : state.edgeSelected.output}`
+          + ` → 「${targetLabel}」输入`;
+        text.title = `节点标识：${state.edgeSelected.source} → ${state.edgeSelected.target}`;
         const button = document.createElement("button");
         button.textContent = "删除这条连线";
         button.disabled = !canEdit;
@@ -2095,7 +2124,7 @@
     const definition = state.bootstrap.nodes[item.type];
     const flowId = nodeIdMap.get(item.id);
     const card = flowId && canvas.querySelector(`[id="node-${flowId}"] .workflow-node-card`);
-    $("#inspectorTitle").textContent = `${definition.label} · ${item.id}`;
+    $("#inspectorTitle").textContent = definition.label;
     const idInput = fieldControl("节点标识", "text", item.id, null, false);
     idInput.input.readOnly = true;
     root.append(idInput.wrapper);
@@ -2150,6 +2179,8 @@
       root.append(details);
     }
     const upstreamPaths = debugPathsFor(item.id);
+    const basicWrappers = [];
+    const advancedWrappers = [];
     for (const [key, spec] of Object.entries(definition.fields)) {
       if (key === "input_map" || key === "metadata") continue;
       if (item.type === "vlm" && (key === "scenes" || key === "fields_out")) continue;
@@ -2160,6 +2191,7 @@
       wrapper.className = `workflow-field${spec.required ? " is-required" : ""}`;
       const label = document.createElement("label");
       label.textContent = spec.label;
+      if (spec.help) label.title = `${spec.label}：${spec.help}`;
       const control = createControl(key, spec, item.config[key], config, item.type, item.config);
       if (item.type === "vlm" && key === "mode") {
         const modeLabels = {
@@ -2202,14 +2234,67 @@
         }
         wrapper.append(list);
       }
+      const resourceKind = { model: "model", vlm: "vlm", connector: "connector", dataset: "dataset" }[spec.kind];
+      if (resourceKind && !(state.bootstrap.resources[resourceKind] || []).length) {
+        const target = {
+          model: "「小模型管理」发布一个 YOLO 模型",
+          vlm: "「大模型管理」添加一个视觉大模型",
+          connector: "「数据接入」添加一个第三方连接器",
+          dataset: "「训练样本」创建一个数据集",
+        }[resourceKind];
+        const hint = document.createElement("p");
+        hint.className = "workflow-field-help";
+        hint.textContent = `还没有可用资源，请先到${target}。`;
+        wrapper.append(hint);
+      }
       if (spec.kind === "ref") {
+        const slots = new Set();
+        for (const node of state.graph?.nodes || []) {
+          if (node.id === item.id) continue;
+          const nodeDefinition = state.bootstrap.nodes[node.type];
+          for (const [fieldKey, fieldSpec] of Object.entries(nodeDefinition?.fields || {})) {
+            if (fieldSpec.kind !== "ref" || fieldSpec.geometry !== spec.geometry) continue;
+            const value = node.config?.[fieldKey];
+            if (value) slots.add(value);
+          }
+        }
+        if (slots.size) {
+          const listId = `workflow-slots-${item.id}-${key}`;
+          control.setAttribute("list", listId);
+          const list = document.createElement("datalist");
+          list.id = listId;
+          for (const slot of slots) {
+            const entry = document.createElement("option");
+            entry.value = slot;
+            list.append(entry);
+          }
+          wrapper.append(list);
+        }
         const hint = document.createElement("p");
         hint.className = "workflow-field-hint";
         hint.textContent = `这里只填写槽位名；形状在「摄像头布控」中对着每路摄像头画面绘制同名${spec.geometry === "line" ? "方向线" : "区域"}。`
-          + "区域在 YOLO 检测和跟踪之后判定，不会裁掉检测输入。";
+          + "区域在 YOLO 检测和跟踪之后判定，不会裁掉检测输入。"
+          + (slots.size ? "可以从下拉里复用已有槽位名。" : "");
         wrapper.append(hint);
       }
-      root.append(wrapper);
+      if (spec.help) {
+        const help = document.createElement("p");
+        help.className = "workflow-field-help";
+        help.textContent = spec.help;
+        wrapper.append(help);
+      }
+      if (item.type === "vlm" && key === "mode") {
+        const modeHint = document.createElement("p");
+        modeHint.className = "workflow-field-help";
+        modeHint.textContent = {
+          auto: "按下面已配置的字段/场景自动判断；都不配置时运行会拒绝。",
+          understand: "只提取字段，适合“读出画面里的箱码/车牌/人数”。",
+          judge: "只回答是/否/不确定，适合“有没有吸烟/有没有戴安全帽”。",
+          both: "既提取字段又做场景判定，成本更高。",
+        }[item.config.mode || "auto"] || "";
+        wrapper.append(modeHint);
+      }
+      (spec.advanced ? advancedWrappers : basicWrappers).push(wrapper);
       if (control.dataset.controlKind === "yolo-labels") {
         control.setAttribute("aria-labelledby", label.id);
         control.querySelectorAll("input, select, textarea, button").forEach((input) => { input.disabled = !canEdit; });
@@ -2236,6 +2321,18 @@
         control.addEventListener("input", update);
         control.addEventListener("change", update);
       }
+    }
+    for (const wrapper of basicWrappers) root.append(wrapper);
+    if (advancedWrappers.length) {
+      const details = document.createElement("details");
+      details.className = "workflow-field-advanced";
+      const summary = document.createElement("summary");
+      summary.textContent = `高级参数 · ${advancedWrappers.length}`;
+      const note = document.createElement("p");
+      note.className = "workflow-hint";
+      note.textContent = "默认值已适配大多数场景，不确定时保持默认即可。";
+      details.append(summary, note, ...advancedWrappers);
+      root.append(details);
     }
     const mapping = renderInputMap(item, definition);
     if (mapping) root.append(mapping);
@@ -2680,7 +2777,10 @@
     target.className = "workflow-map-target";
     if (targets) {
       option(target, "", "选择参数");
-      for (const [key, spec] of targets) option(target, key, `${spec.label}（${key}）`);
+      for (const [key, spec] of targets) {
+        const item = option(target, key, spec.label || key);
+        item.title = spec.help ? `${key} · ${spec.help}` : key;
+      }
       target.value = value.target && targets.some(([key]) => key === value.target) ? value.target : "";
     } else {
       target.placeholder = "属性名，例如 box_code";
@@ -3193,6 +3293,8 @@
   function validateNodeFields() {
     const invalid = $("#nodeInspector").querySelector(":invalid");
     if (!invalid) return;
+    const advanced = invalid.closest("details");
+    if (advanced) advanced.open = true;
     invalid.reportValidity();
     throw new Error(`${invalid.labels[0]?.textContent || "节点参数"}：${invalid.validationMessage}`);
   }
@@ -4262,13 +4364,15 @@
     for (const group of groups) {
       const heading = document.createElement("div");
       heading.className = "wf-override-group-title";
-      heading.textContent = `${group.nodeLabel} · ${group.nodeId}`;
+      heading.textContent = group.nodeLabel;
+      heading.title = `节点标识：${group.nodeId}`;
       root.append(heading);
       for (const { spec, key } of group.fields) {
         const row = document.createElement("label");
         row.className = "wf-override-row";
         const name = document.createElement("span");
-        name.textContent = `${spec.label || key} · ${key}`;
+        name.textContent = spec.label || key;
+        name.title = spec.help ? `${key} · ${spec.help}` : key;
         row.append(name);
         let control;
         if (spec.kind === "bool") {
