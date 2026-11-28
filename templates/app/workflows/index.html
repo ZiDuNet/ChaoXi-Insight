@@ -10,7 +10,7 @@
 {% block nav_workflow_reports %}{% if workflow_panel == 'reports' %}active{% endif %}{% endblock %}
 {% block nav_workflow_samples %}{% if workflow_panel == 'samples' %}active{% endif %}{% endblock %}
 {% block nav_workflow_integrations %}{% if workflow_panel == 'integrations' %}active{% endif %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-1">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-2">{% endblock %}
 {% block content %}
 <main class="workflow-app" id="workflowApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}" data-panel="{{ workflow_panel }}" data-workflow-id="{{ workflow_id }}">
   <section class="workflow-view{% if workflow_panel == 'editor' %} is-active{% endif %}" data-panel="editor">
@@ -537,5 +537,5 @@
 </main>
 <script src="{% static 'lib/drawflow/drawflow.min.js' %}?v=0.0.60" defer></script>
 <script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}" defer></script>
-<script src="{% static 'lib/js/workflows.js' %}?v=20261129-1" defer></script>
+<script src="{% static 'lib/js/workflows.js' %}?v=20261129-2" defer></script>
 {% endblock %}

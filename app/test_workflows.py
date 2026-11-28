@@ -842,6 +842,7 @@ class WorkflowGraphTests(TestCase):
                                         f"{name}.{key} 的标签混入了英文标识")
                     if field.get("advanced"):
                         self.assertTrue(field.get("help"), f"{name}.{key} 是高级参数但没有说明")
+                        self.assertFalse(field.get("required"), f"{name}.{key} 是必填项，不能折叠进高级参数")
                     labels.append(field["label"])
                 self.assertEqual(len(labels), len(set(labels)), f"{name} 存在重复字段标签")
 
