@@ -212,10 +212,17 @@ class Runner:
         job = _claim_model(lane)
         if not job:
             return False
+        from app.workflows import metrics
+
         claim = job.claim
+        started = time.monotonic()
+        metrics.inc(f"jobs_claimed.{lane}")
         try:
-            return self._execute(job, claim)
+            result = self._execute(job, claim)
+            metrics.inc(f"jobs_succeeded.{lane}")
+            return result
         except Exception as exc:
+            metrics.inc(f"jobs_failed.{lane}")
             logger.exception("Workflow job %s failed", job.pk)
             attempts = job.attempts + 1
             error = f"{type(exc).__name__}: {str(exc)[:180]}"[:240]
@@ -226,6 +233,8 @@ class Runner:
             return bool(WorkflowJob.objects.filter(pk=job.pk, claim=claim, status="running").update(
                 attempts=attempts, error=error, status=status, claim="",
                 available_at=datetime.now() + timedelta(seconds=delay)))
+        finally:
+            metrics.observe(f"job_ms.{lane}", (time.monotonic() - started) * 1000)
 
     def _execute(self, job, claim):
         from django.db import close_old_connections

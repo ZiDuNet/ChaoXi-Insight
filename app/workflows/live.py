@@ -7,6 +7,7 @@ import time
 from uuid import uuid4
 
 from app.analysis.alarm_spool import AsyncAlarmSink
+from app.workflows import metrics
 from app.workflows.engine import Evaluator, Frame, bindings_stamp, inference_profile, stable_id
 from app.workflows.spool import Spool
 from app.workflows.state_store import RuntimeStateStore, timer_state
@@ -49,7 +50,15 @@ class CameraInfer:
         return {"status": "ok", "detections": infer(pixels)}
 
     def infer_many(self, specs, pixels):
-        return {inference_profile(spec): self(spec, pixels) for spec in specs}
+        results = {}
+        for spec in specs:
+            profile = inference_profile(spec)
+            started = time.monotonic()
+            try:
+                results[profile] = self(spec, pixels)
+            finally:
+                metrics.observe("infer_ms", (time.monotonic() - started) * 1000)
+        return results
 
 
 @dataclass
@@ -134,6 +143,9 @@ class CameraWorkflows:
         due = [item for item in self.active.values() if item.due is None or captured_at + 1e-6 >= item.due]
         if not due:
             return False
+        started = time.monotonic()
+        metrics.inc("ticks")
+        metrics.gauge("active_bindings", len(self.active))
         frame = Frame.capture(pixels, observed_at)
         for spec, outcome in legacy:
             frame.cache["raw_inference", inference_profile(spec), None] = outcome
@@ -153,8 +165,12 @@ class CameraWorkflows:
                         profiles.add(profile)
                         specs.append(spec)
             if specs:
+                infer_started = time.monotonic()
                 frame.cache.update({("raw_inference", profile, None): outcome
                                     for profile, outcome in self.infer.infer_many(specs, pixels).items()})
+                metrics.observe("infer_batch_ms", (time.monotonic() - infer_started) * 1000)
+                metrics.inc("infer_batches")
+                metrics.observe("infer_batch_size", len(specs))
             for item in due:
                 row, evaluator = item.row, item.evaluator
                 period = 1 / row["fps"]
@@ -186,9 +202,11 @@ class CameraWorkflows:
             self.flush()
             self.last_flush = captured_at
         self.save_state()
+        metrics.observe("tick_ms", (time.monotonic() - started) * 1000)
         return True
 
     def gap(self, observed_at, reason):
+        metrics.inc("gaps")
         for binding_id, item in self.active.items():
             self._drop_trackers(item.evaluator)
             self.states[binding_id] = dict(status="unobserved", timestamp=observed_at,
@@ -259,6 +277,7 @@ class CameraWorkflows:
                 except Exception:
                     pass
                 self.counters[f"{group['lane']}_not_admitted"] += 1
+                metrics.inc("batches_not_admitted")
                 admitted = False
         return admitted
 

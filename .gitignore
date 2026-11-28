@@ -22,6 +22,12 @@ venv/*
 dist/*
 build/*
 .env
+web/*/node_modules/
+web/*/dist/
+
+# QA artifacts / local runtime database
+screenshots/
+chaoxi_insight.sqlite3
 
 # Django
 # runtime artifacts
@@ -75,3 +81,6 @@ quantized_model.onnx
 # Local DB backups & repair tooling (large, machine-specific)
 /backups/
 /tools/sqlite/
+
+# vendored console audit artifacts
+web/console/report/

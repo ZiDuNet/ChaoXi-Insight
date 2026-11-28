@@ -495,6 +495,7 @@
 <div class="page-head">
     <div class="page-head-title">{{ T.page_stream|default:'视频管理' }}</div>
     <div class="page-head-right">
+        <a class="btn" href="/workflow/bindings" title="查看场景任务与摄像头绑定">场景任务</a>
         <button class="btn" onclick="openGroupManager()">分组管理</button>
         <button class="btn" onclick="openOnvifModal()">{{ T.btn_onvif_discover|default:'ONVIF 发现' }}</button>
         <button class="btn" onclick="exportFile()">{{ T.btn_export|default:'↓ 导出' }}</button>
@@ -2438,6 +2439,29 @@ function addFromOnvif(idx){
         document.getElementById('f_onvif_user').value = user;
         document.getElementById('f_onvif_pass').value = pass;
         openModal('streamModal');
+    });
+}
+
+// 每行“更多操作”里追加场景任务入口，不改变原有播放与布控逻辑
+var baseRenderTable = renderTable;
+renderTable = function(data) {
+    baseRenderTable(data);
+    decorateWorkflowLinks();
+};
+function decorateWorkflowLinks() {
+    document.querySelectorAll('#groupContainer .row-menu').forEach(function(menu) {
+        if (menu.querySelector('.js-workflow-link')) return;
+        var tr = menu.closest('tr');
+        var streamId = tr && tr.cells[0] ? tr.cells[0].textContent.trim() : '';
+        if (!/^\d+$/.test(streamId)) return;
+        var link = document.createElement('a');
+        link.className = 'row-menu-item js-workflow-link';
+        link.href = '/workflow/bindings?stream=' + encodeURIComponent(streamId);
+        link.textContent = '场景任务';
+        link.style.textDecoration = 'none';
+        var sep = document.createElement('div');
+        sep.className = 'row-menu-sep';
+        menu.append(sep, link);
     });
 }
 

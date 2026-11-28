@@ -1,0 +1,33 @@
+@use './tokens';
+
+html,
+body {
+  height: 100%;
+}
+
+#flow-editor-root {
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  font-family: var(--el-font-family);
+}
+
+#flow-editor-root > .main-body {
+  height: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 12px 16px 16px;
+  background: var(--bg-primary);
+}
+
+#flow-editor-root .main-container {
+  min-height: 0;
+}
+
+.el-message-box,
+.el-dialog,
+.el-select__popper,
+.el-popper {
+  --el-font-family: var(--el-font-family);
+}

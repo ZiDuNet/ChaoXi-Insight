@@ -476,6 +476,21 @@ def run_once(manager, now=None):
             _reconcile_stream(manager, stream, state, now, stall_seconds, retry_seconds,
                               counters, counter_lock, stamps.get(sid))
     finally:
+        # A camera whose last zone/binding was removed is no longer desired.
+        # Reconciliation only walks desired streams, so stop leftovers here;
+        # otherwise a deleted deployment keeps pulling the RTSP stream and
+        # producing alarms until the process restarts.
+        try:
+            running = list(manager.list_running())
+        except Exception:
+            running = []
+        for sid in running:
+            if sid in desired_ids:
+                continue
+            try:
+                manager.stop(sid, keep_desired=True)
+            except Exception:
+                logger.exception("watchdog could not stop undesired stream=%s", sid)
         try:
             forward_repaired = _reconcile_forward_proxies(now, retry_seconds, _PROXY_ATTEMPTS)
         except Exception:

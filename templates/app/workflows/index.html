@@ -10,13 +10,13 @@
 {% block nav_workflow_reports %}{% if workflow_panel == 'reports' %}active{% endif %}{% endblock %}
 {% block nav_workflow_samples %}{% if workflow_panel == 'samples' %}active{% endif %}{% endblock %}
 {% block nav_workflow_integrations %}{% if workflow_panel == 'integrations' %}active{% endif %}{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-2">{% endblock %}
+{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/drawflow/drawflow.min.css' %}?v=0.0.60"><link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-3">{% endblock %}
 {% block content %}
 <main class="workflow-app" id="workflowApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}" data-panel="{{ workflow_panel }}" data-workflow-id="{{ workflow_id }}">
   <section class="workflow-view{% if workflow_panel == 'editor' %} is-active{% endif %}" data-panel="editor">
     <div class="workflow-editor-bar">
       <div class="wf-eb-left">
-        <a class="wf-eb-back" href="/workflow/index" title="返回流程列表">←</a>
+        <a class="wf-eb-back" href="/workflow/index" title="返回流程列表">← 返回列表</a>
         <input id="workflowName" class="wf-eb-name" aria-label="流程名称" maxlength="120" placeholder="流程名称">
         <span id="workflowState" class="wf-eb-state" role="status">正在载入…</span>
         <button id="triggerSummary" class="wf-eb-trigger" type="button" aria-expanded="false" hidden></button>
@@ -38,7 +38,14 @@
       </div>
       <div class="wf-eb-right">
         <button id="editorHelp" class="wf-eb-help" type="button" aria-label="使用说明" title="画布使用说明">?</button>
-        <button id="debugWorkflow" class="wf-eb-btn" type="button">测试</button>
+        <label class="wf-eb-mode" title="关闭时使用发送式节点链；打开后回到自由画布和高级节点">
+          <input id="advancedMode" type="checkbox" role="switch" aria-label="高级模式">
+          <span>高级模式</span>
+        </label>
+        <button id="debugWorkflow" class="wf-eb-btn" type="button">试运行</button>
+        <button id="chainValidate" class="wf-eb-btn" type="button">校验</button>
+        <button id="chainExport" class="wf-eb-btn" type="button">导出 JSON</button>
+        <button id="chainSaveAs" class="wf-eb-btn" type="button">另存为</button>
         <button id="saveWorkflow" class="wf-eb-btn" type="button">保存</button>
         <button id="publishWorkflow" class="wf-eb-publish" type="button">发布</button>
         <button id="editorMore" class="wf-eb-more" type="button" aria-label="更多操作" aria-expanded="false">⋯</button>
@@ -73,6 +80,34 @@
           <span class="wf-zoom-group"><button id="zoomOut" aria-label="缩小" title="缩小">−</button><button id="zoomValue" type="button" title="恢复到 100%">100%</button><button id="zoomIn" aria-label="放大" title="放大">+</button><button id="fitCanvas" title="缩放显示全部节点（F）">适应</button></span>
           <span class="wf-tools-group"><button id="autoLayout" title="按连线关系重新排列节点">自动整理</button><button id="focusCanvas" title="进入或退出专注画布">专注</button><button id="deleteNode" disabled title="删除选中的节点或连线">删除</button></span>
           <span class="workflow-canvas-hint">滚轮缩放 · 空白处平移 · Delete 删除 · Ctrl+S 保存 · F 适应画布</span>
+        </div>
+        <section id="workflowChain" class="workflow-chain-panel" aria-label="链式流程编辑">
+          <header class="wf-chain-head">
+            <div>
+              <strong>执行链</strong>
+              <span id="chainSummary">按从上到下的业务顺序执行</span>
+            </div>
+            <p>点击节点配置参数，拖动已关闭；使用连线中间的 <b>＋</b> 插入，节点内箭头调整顺序。</p>
+          </header>
+          <div id="workflowChainScroll" class="wf-chain-scroll">
+            <div id="workflowChainTrack" class="wf-chain-track"></div>
+          </div>
+          <div id="chainEmpty" class="wf-chain-empty" hidden>
+            <strong>从视频帧开始搭建一条业务链</strong>
+            <p>点击下方 ＋ 选择第一个处理节点。保存后可发布并用于摄像头布控。</p>
+          </div>
+          <div id="chainNotice" class="wf-chain-notice" hidden></div>
+        </section>
+        <div id="chainNodePicker" class="wf-chain-picker" hidden>
+          <header>
+            <div><strong>插入节点</strong><span>选择这一步要做什么</span></div>
+            <button id="chainNodePickerClose" type="button" aria-label="关闭节点选择">×</button>
+          </header>
+          <label class="wf-chain-picker-search">
+            <span class="wf-visually-hidden">搜索节点</span>
+            <input id="chainNodeSearch" type="search" placeholder="搜索节点、作用或端口">
+          </label>
+          <div id="chainNodePickerList" class="wf-chain-picker-list"></div>
         </div>
         <div id="workflowCanvas" class="workflow-canvas" aria-label="流程节点画布"></div>
         <div id="canvasOverflow" class="workflow-canvas-overflow" hidden>
@@ -111,7 +146,7 @@
               </div>
               <div class="workflow-debug-actions">
                 <button id="debugRunAll" type="button" class="wf-cta">全流程运行</button>
-                <button id="debugRunUntil" type="button">到选中节点</button>
+                <button id="debugRunUntil" type="button">运行到选中节点</button>
                 <button id="debugRerun" type="button">重跑</button>
               </div>
               <p class="workflow-hint workflow-debug-note">演练模式：不写事件、不告警、不通知；勾选大模型或第三方查询会真实调用外部服务。</p>
@@ -407,14 +442,29 @@
         <section><h4>1. 数据怎么流</h4><p>节点之间传同一份数据包：<code>objects</code> 检测框、<code>fact</code> 区域/越线事实、<code>vision</code> 大模型结果、<code>count</code> 计数、<code>event</code> 事件。下游节点用「输入映射」或 <code>{{vision.fields.box_code}}</code> 这样的模板取字段，不需要提前固定字段类型。</p></section>
         <section><h4>2. 视频输入、帧率与区域</h4><p>「视频输入」节点只代表这一路摄像头，本身不设置帧率；<b>生产识别频率只有「AI 布控」一个入口</b>，按每条布控单独设置「每 X 秒 N 帧」。调试帧率和短视频演练帧率只用于模拟；「定时触发」的间隔是触发周期，不是识别帧率；旧版「布控管理」的检测频率只服务旧算法管线，不会覆盖工作流布控。画布上只填区域槽位名（例如 <code>gate</code>），真实区域和方向线也要到「AI 布控」里打开摄像头画面手绘。<b>同一槽位可以画多个区域或警戒线</b>，每个区域独立判定；<b>没画的槽位不会阻止保存</b>，对应节点会在这条布控里自动跳过，布控卡片会提示「待补区域」。区域判定发生在 YOLO 检测和跟踪之后，不会裁剪检测输入；要省算力请把「画面变化」放在 YOLO 之前。</p></section>
         <section><h4>3. 小模型 + 大模型 + 后处理</h4><p>推荐顺序：检测 → 过滤/跟踪 → 区域或越线 → 条件/知识库/第三方查询 → 大模型复核 → 入库/计数/告警/通知/采样。每个环节都是独立节点，可以自由拆开、并联或分支。</p></section>
-        <section><h4>4. 调试与字段发现</h4><p>点「测试」后可以上传图片，或直接抓取摄像头当前画面。支持全流程运行、运行到选中节点、查看每个节点的输入输出和耗时。视觉大模型没配置字段时，打开「自动探索」会先让模型给出建议字段和场景，再一键导入节点。</p></section>
+        <section><h4>4. 调试与字段发现</h4><p>点「试运行」后可以上传图片，或直接抓取摄像头当前画面。支持全流程运行、运行到选中节点、查看每个节点的输入、输出、耗时和错误。视觉大模型没配置字段时，打开「自动探索」会先让模型给出建议字段和场景，再一键导入节点。</p></section>
         <section><h4>5. 端口与分支</h4><p>鼠标停在圆点上可以看到端口名。一条线只传该端口的数据：例如「画面变化」的 <code>changed</code> 和 <code>still</code> 是两条不同分支。普通节点只有一个输入，多条分支要汇合时接「汇合」节点。</p></section>
         <section id="helpDualTrigger"><h4>6. 事件触发 + 定时触发</h4><p>同一路摄像头可以同时挂两个独立触发入口：一条「视频输入 → YOLO 检测 → 目标出现触发 → 视觉大模型复核 → 告警」由识别事件触发；另一条「定时触发 → 视觉大模型巡检 → 入库/通知」由时间触发，定时触发可以直接从视频输入接出，也可以不接上游独立作为入口。定时触发使用这条布控摄像头的当前画面，支持固定间隔和每天固定时刻（<code>08:00,12:30,18:00</code>，按服务器本地时间；计划时刻后 10 分钟内到达的画面会补触发一次，超过 10 分钟不补发）。两条链互不影响；需要合并结果时再接「分支汇合」节点。调试时如果还没到计划时刻，可勾选「强制定时」立即执行定时分支；该开关只影响本次调试，不会改动线上定时状态。</p></section>
         <section><h4>7. 保存、发布与生效</h4><p><b>保存</b>只改草稿；<b>发布</b>生成不可变版本。每条布控在创建时固定一个版本，<b>发布新版本不会自动改变已布控摄像头</b>。升级方式有两种：在「AI 布控」页对单条布控点「升级」，或在画布页顶部横幅「立即部署」把最新版本推给该流程的全部布控。新版本新增的槽位如果还没画，升级会照常完成并列出待补区域；区域绘制无效时才阻止升级。不同摄像头的区域位置不同，可以在一路摄像头上画好后，用布控卡片的「复制区域」再按单条布控微调。</p></section>
         <section><h4>8. 节点怎么选（速查）</h4><p>想快速出结果时，优先用「业务」分组：区域入侵 / 人员密度 / 人员滞留 / 离岗检测 / 越线计数，一个节点就包含跟踪 + 区域 + 规则，不需要再手动接「多帧跟踪」「区域在场」。只有需要自定义组合时，才用「视觉 / 控制 / 后处理」里的实现节点。右侧参数默认值已适配大多数场景，不确定的收在「高级参数」里，保持默认即可；每个参数下方都有一句话说明。检测节点必须至少选择一个类别；视觉大模型按「理解 / 判定 / 理解 + 判定」选择使用方式。</p></section>
       </div>
-      <footer class="workflow-modal-foot"><span class="workflow-hint">快捷键：Ctrl+S 保存 · F 适应画布 · Delete 删除选中节点 · 调试面板内 Ctrl+Enter 全流程 · Shift+Ctrl+Enter 到选中节点</span><div class="workflow-modal-actions"><button id="editorHelpDone" type="button" class="wf-cta">知道了</button></div></footer>
+      <footer class="workflow-modal-foot"><span class="workflow-hint">快捷键：Ctrl+S 保存 · Ctrl/Cmd+Z 撤销 · Delete 删除选中节点 · Esc 取消连线 · 调试面板内 Ctrl+Enter 全流程 · Shift+Ctrl+Enter 运行到选中节点</span><div class="workflow-modal-actions"><button id="editorHelpDone" type="button" class="wf-cta">知道了</button></div></footer>
     </div>
+  </div>
+  <div id="chainSaveAsDialog" class="workflow-modal-overlay" hidden>
+    <form id="chainSaveAsForm" class="workflow-modal wf-chain-dialog" role="dialog" aria-modal="true" aria-labelledby="chainSaveAsTitle">
+      <header class="workflow-modal-head">
+        <div><h3 id="chainSaveAsTitle">另存为</h3><p>会创建一条新的业务流程草稿，当前流程保持不变。</p></div>
+        <button id="chainSaveAsClose" type="button" aria-label="关闭另存为">×</button>
+      </header>
+      <div class="workflow-modal-body">
+        <label>新任务名称<input id="chainSaveAsName" maxlength="120" required placeholder="例如：东门区域入侵-副本"></label>
+      </div>
+      <footer class="workflow-modal-foot">
+        <span class="workflow-hint">新流程会保存当前画布全部节点和连线。</span>
+        <div class="workflow-modal-actions"><button id="chainSaveAsCancel" type="button">取消</button><button class="wf-cta" type="submit">创建副本</button></div>
+      </footer>
+    </form>
   </div>
   <div id="bindingModal" class="workflow-geometry-overlay" aria-hidden="true">
     <div class="workflow-geometry-dialog wf-binding-dialog" role="dialog" aria-modal="true" aria-labelledby="bindingFormTitle">
@@ -537,5 +587,5 @@
 </main>
 <script src="{% static 'lib/drawflow/drawflow.min.js' %}?v=0.0.60" defer></script>
 <script src="{% static 'lib/easyPlayer/js/easyplayer-pro.js' %}" defer></script>
-<script src="{% static 'lib/js/workflows.js' %}?v=20261129-2" defer></script>
+<script src="{% static 'lib/js/workflows.js' %}?v=20261129-3" defer></script>
 {% endblock %}

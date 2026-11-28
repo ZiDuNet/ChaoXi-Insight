@@ -42,10 +42,67 @@ def rule(kind, title, *, count=False, threshold=False):
     return make_graph(rows, links)
 
 
+_INTRUSION_SCENE = {
+    "key": "intrusion",
+    "prompt": "画面中的人员是否正在实施区域入侵（翻越围栏、闯入警戒区、破坏设施等）？",
+}
+
+
+def area_v2():
+    """9 节点业务契约：检测 → 区域规则(入侵) → 大模型判定 → 事件输出。"""
+    return make_graph(
+        [_FRAME,
+         ("detector", "detect", 1, 0, {"labels": ["person"]}),
+         ("rule", "zone_rule", 2, 0, {"rule": "intrusion", "region": "region",
+                                      "labels": ["person"], "grace": 3}),
+         ("vision", "vlm", 3, 0, {
+             "mode": "judge",
+             "prompt": "只根据画面中可见的证据判断。人员进入划定区域本身不算入侵，"
+                       "只有出现翻越、破坏、闯入禁区等明确行为才判 yes；看不清输出 unknown。",
+             "scenes": [_INTRUSION_SCENE]}),
+         ("output", "output", 4, 0, {"record": True, "alarm": True, "notify": True,
+                                     "kind": "entered_zone", "title": "区域入侵"})],
+        [("camera", "out", "detector"), ("detector", "out", "rule"),
+         ("rule", "out", "vision"), ("vision", "out", "output")])
+
+
+def people_count_v2():
+    """9 节点业务契约：检测 → 区域规则(计数去重) → 事件输出。"""
+    return make_graph(
+        [_FRAME,
+         ("detector", "detect", 1, 0, {"labels": ["person"]}),
+         ("rule", "zone_rule", 2, 0, {"rule": "count_gate", "region": "region",
+                                      "labels": ["person"]}),
+         ("output", "output", 3, 0, {"record": True, "kind": "people_count",
+                                     "title": "人员计数"})],
+        [("camera", "out", "detector"), ("detector", "out", "rule"),
+         ("rule", "out", "output")])
+
+
+def smoking_v2():
+    """9 节点业务契约：检测(人) → 检测(裁剪, 抽烟) → 大模型判定 → 事件输出。"""
+    return make_graph(
+        [_FRAME,
+         ("person", "detect", 1, 0, {"labels": ["person"]}),
+         ("smoke", "detect", 2, 0, {"labels": ["smoking"], "scope": "upstream",
+                                    "min_score": 0.3}),
+         ("vision", "vlm", 3, 0, {
+             "mode": "judge",
+             "prompt": "只根据画面中人物手部、口部附近的可见证据判断是否正在吸烟；电子烟也算。"
+                       "看不清时输出 unknown，不猜测。",
+             "scenes": [{"key": "smoking", "prompt": "画面中的人是否正在吸烟？仅手持烟盒不算。"}]}),
+         ("output", "output", 4, 0, {"record": True, "alarm": True, "notify": True,
+                                     "kind": "smoking", "title": "抽烟识别"})],
+        [("camera", "out", "person"), ("person", "out", "smoke"),
+         ("smoke", "out", "vision"), ("vision", "out", "output")])
+
+
 def templates():
     items = [
         ("blank", "空白流程", make_graph([_FRAME], [])),
-        ("area", "区域入侵", rule("area", "区域入侵")),
+        ("area", "区域入侵", area_v2()),
+        ("people_count", "人员计数", people_count_v2()),
+        ("smoking", "抽烟识别", smoking_v2()),
         ("line", "越线告警", rule("line", "正向越线")),
         ("count", "通行计数", rule("line", "通行计数", count=True)),
         ("count_alarm", "计数超限", rule("line", "通行量超限", count=True, threshold=True)),
@@ -54,9 +111,10 @@ def templates():
         ("dwell", "滞留报警", rule("dwell", "区域滞留")),
         ("absence", "离岗检测", rule("absence", "持续无人")),
     ]
-    items[2][2]["nodes"][3]["config"]["direction"] = "forward"
-    items[2][2]["nodes"][3]["config"]["once"] = True
-    items.insert(5, ("vehicle_count", "车辆进出计数", make_graph(
+    line_template = next(item for item in items if item[0] == "line")
+    line_template[2]["nodes"][3]["config"]["direction"] = "forward"
+    line_template[2]["nodes"][3]["config"]["once"] = True
+    items.insert(6, ("vehicle_count", "车辆进出计数", make_graph(
         [_FRAME,
          ("vehicle", "detect", 1, 0, {"labels": ["car", "truck", "bus"]}),
          ("tracker", "track", 2, 0, {}),
@@ -243,7 +301,11 @@ TEMPLATE_TAGS = {
 
 TEMPLATE_HELP = {
     "blank": "只有一个视频输入节点，适合完全自定义。",
-    "area": "YOLO 检测 + 跟踪 + 区域在场 + 区域入侵告警，适合周界、危险区域。",
+    "area": "检测 → 区域规则(入侵) → 视觉大模型判定 → 事件输出，适合周界、危险区域；"
+            "区域按摄像头各自绘制。",
+    "people_count": "检测人 → 区域规则(计数去重) → 事件输出，只记录人员计数，不重复告警。",
+    "smoking": "检测人 → 对目标裁剪图做抽烟检测 → 视觉大模型判定 → 事件输出，"
+               "适合办公室、禁烟区复核。",
     "line": "检测目标跨越警戒线并告警，适合出入口和通道。",
     "count": "按方向统计过线数量，只计数不告警。",
     "count_alarm": "过线计数超过阈值后告警。",

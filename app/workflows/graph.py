@@ -20,11 +20,12 @@ def field(label, kind, default=None, **options):
     return dict(label=label, kind=kind, default=default, **options)
 
 
-def node(label, group, accepted, outputs, *, deferred=False, continuous=False, **fields):
+def node(label, group, accepted, outputs, *, deferred=False, continuous=False,
+         compile_only=False, **fields):
     mapped = {"input_map": field("输入映射", "mapping", {})}
     mapped.update(fields)
     return dict(label=label, group=group, input_types=accepted, outputs=outputs, fields=mapped,
-                deferred=deferred, continuous=continuous)
+                deferred=deferred, continuous=continuous, compile_only=compile_only)
 
 
 LABELS = field("目标类别", "tags", [])
@@ -34,6 +35,15 @@ LINE = field("警戒线槽位", "ref", "line", geometry="line", required=True)
 SECONDS = field("持续秒数", "number", 10, min=0.1, max=86400)
 DIRECTION = field("方向", "select", "both", choices={"both": "双向", "forward": "正向", "reverse": "反向"})
 ALL = ("image", "objects", "tracks", "presence", "fact", "data", "event", "alarm")
+
+# V2 面板只暴露这 9 个业务节点。旧节点仍保留在 ``NODES`` 里并可继续运行，
+# 只是不再出现在左侧节点面板。
+PALETTE_NODES = ("motion", "detect", "zone_rule", "vlm", "condition",
+                 "lookup", "knowledge", "count", "output")
+
+# 这两个节点只存在于编辑/保存阶段，``compile_graph`` 会把它们改写成运行时
+# 真正认识的旧节点，因此不需要引擎 handler。
+COMPILE_ONLY_NODES = {"zone_rule", "output"}
 
 # Human-readable names for every data type.  The editor renders these next to
 # ports so users know what a connection actually carries.
@@ -85,20 +95,63 @@ NODES = {
                           once=field("同一轨迹同方向只触发一次", "bool", False),
                           iou=field("匹配 IoU", "number", 0.3, min=0.01, max=0.99),
                           missed=field("允许漏检帧数", "int", 8, min=1, max=120)),
+    # 面板上的统一「区域规则」：保存时按 rule 改写成下面的旧业务节点。
+    "zone_rule": node("区域规则", "业务", ("objects", "tracks"), {"out": "fact"}, continuous=True,
+                      compile_only=True,
+                      rule=field("规则", "select", "intrusion", required=True, choices={
+                          "intrusion": "区域入侵", "line_crossing": "越线", "dwell": "停留",
+                          "density": "区域密度", "absence": "离岗", "count_gate": "计数去重"}),
+                      region=field("区域槽位", "ref", "region", geometry="polygon"),
+                      line=field("警戒线槽位", "ref", "line", geometry="line"),
+                      labels=LABELS, direction=DIRECTION,
+                      count=field("数量阈值", "int", 5, min=1, max=10000),
+                      seconds=field("持续时间（秒）", "number", 10, min=0.1, max=86400),
+                      sensitivity=field("轨迹匹配灵敏度", "number", 0.3, min=0.01, max=0.99),
+                      missed=field("允许漏检帧数", "int", 8, min=1, max=120),
+                      grace=field("清空确认秒数", "number", 2, min=0, max=3600),
+                      scope=field("去重方式", "select", "region",
+                                  choices={"region": "区域占用", "track": "逐目标"}),
+                      once=field("同一轨迹同方向只触发一次", "bool", False)),
+    # 面板上的统一「事件输出」：保存时按勾选项展开成固定顺序的动作链。
+    "output": node("事件输出", "业务", ALL, {}, compile_only=True,
+                   record=field("存事件", "bool", True),
+                   alarm=field("生成告警", "bool", False),
+                   notify=field("推送通知", "bool", False),
+                   review=field("人工复核", "bool", False),
+                   sample=field("存训练样本", "bool", False),
+                   kind=field("事件类型标识", "key", "business_event", required=True),
+                   title=field("事件名称", "text", "业务事件", required=True),
+                   status=field("记录状态", "select", "observed",
+                                choices={"observed": "已观察", "pending": "待核验",
+                                         "confirmed": "已核验", "rejected": "已排除"}),
+                   evidence=field("保存原图证据", "bool", True),
+                   severity=field("告警等级", "select", "warning",
+                                  choices={"warning": "告警", "critical": "严重"}),
+                   require_review=field("告警须人工复核", "bool", False),
+                   policy=field("通知条件", "select", "confirmed",
+                                choices={"confirmed": "自动核验或人工确认后", "reviewed": "只在人工确认后"}),
+                   dataset=field("训练数据集", "dataset"),
+                   reason=field("样本来源说明", "text", ""),
+                   metadata=field("样本元数据映射", "metadata", {})),
     "frame": node("视频输入", "输入", (), {"out": "image"}),
     "observe": node("连续视频输入", "输入", (), {"out": "image"}, continuous=True),
-    "motion": node("画面变化", "视觉", ("image",), {"changed": "image", "still": "image"}, continuous=True,
+    "motion": node("画面变化过滤", "业务", ("image",), {"changed": "image", "still": "image"}, continuous=True,
                    sensitivity=field("变化面积比例", "number", 0.025, min=0.001, max=1)),
-    "detect": node("目标检测 YOLO", "视觉", ALL, {"out": "objects", "error": "data"},
+    "detect": node("目标检测", "业务", ALL, {"out": "objects", "error": "data"},
                    model=field("检测模型", "model", required=True), labels=YOLO_LABELS,
                    min_score=field("最低置信度", "number", 0.25, min=0, max=1),
-                   image=field("图像来源", "select", "input", choices={"input": "当前图像（上游裁剪后）", "original": "整帧原图（摄像机画面）"})),
+                   image=field("图像来源", "select", "input", choices={"input": "当前图像（上游裁剪后）", "original": "整帧原图（摄像机画面）"}),
+                   track=field("跨帧跟踪", "bool", False),
+                   scope=field("作用范围", "select", "frame", choices={"frame": "整帧画面", "upstream": "上游目标裁剪"}),
+                   min_size=field("最小目标边长（像素）", "number", 0, min=0, max=4096),
+                   fps=field("取帧频率（帧/秒）", "number", 0, min=0, max=10)),
     "detect_async": node("异步二级检测 YOLO", "视觉", ALL, {"out": "objects", "error": "data"}, deferred=True,
                          model=field("检测模型", "model", required=True), labels=YOLO_LABELS,
                          min_score=field("最低置信度", "number", 0.25, min=0, max=1),
                          image=field("图像来源", "select", "input", choices={"input": "当前图像（上游裁剪后）", "original": "整帧原图（摄像机画面）"})),
     "filter": node("目标过滤", "视觉", ("objects",), {"out": "objects"}, labels=LABELS,
-                   min_score=field("最低置信度", "number", 0.5, min=0, max=1)),
+                   min_score=field("最低置信度", "number", 0.5, min=0, max=1),
+                   min_size=field("最小目标边长（像素）", "number", 0, min=0, max=4096)),
     "object_gate": node("有无目标", "控制", ("objects", "tracks"), {"yes": "same", "no": "same"}),
     "appear": node("目标出现触发", "控制", ("objects", "tracks"), {"out": "same"}, continuous=True,
                    grace=field("离开确认秒数", "number", 5, min=0, max=3600)),
@@ -134,14 +187,14 @@ NODES = {
                      seconds=field("冷却时间（秒）", "number", 10, min=0, max=86400),
                      scope=field("作用范围", "select", "binding", choices={"binding": "整条布控", "target": "逐目标"})),
     "count_gate": node("轨迹去重", "控制", ALL, {"out": "same"}, continuous=True),
-    "condition": node("条件分支", "控制", ALL, {"yes": "same", "no": "same", "unknown": "same"},
+    "condition": node("条件分支", "业务", ALL, {"yes": "same", "no": "same", "unknown": "same"},
                       path=field("字段路径", "path", "vision.fields.box_code", required=True),
                       op=field("判定", "select", "eq", choices={"eq": "等于", "ne": "不等于", "gt": "大于",
                                   "ge": "至少", "lt": "小于", "le": "至多", "exists": "有值", "contains": "包含"}),
                       value=field("比较值", "value", True)),
     "merge": node("分支汇合", "控制", ALL, {"out": "data"},
                   mode=field("汇合方式", "select", "any", choices={"any": "任一分支", "all": "等待所有输入"})),
-    "vlm": node("视觉大模型", "视觉", ALL, {"out": "data", "error": "data"}, deferred=True,
+    "vlm": node("视觉大模型", "业务", ALL, {"out": "data", "error": "data"}, deferred=True,
                 model=field("大模型", "vlm", required=True),
                 mode=field("使用方式", "select", "auto", choices={"auto": "自动（按已配置字段/场景）",
                             "understand": "画面理解（提取字段）", "judge": "场景判定（是/否/不确定）",
@@ -155,13 +208,13 @@ NODES = {
     "scene": node("场景分流", "控制", ("data",), {"hit": "data", "miss": "data", "unknown": "data"},
                   key=field("场景标识", "key", "", required=True),
                   min_score=field("命中最低置信度", "number", 0.7, min=0, max=1)),
-    "lookup": node("第三方查询", "数据", ALL, {"found": "data", "missing": "data", "unknown": "data"}, deferred=True,
+    "lookup": node("外部数据查询", "业务", ALL, {"found": "data", "missing": "data", "unknown": "data"}, deferred=True,
                    connector=field("已授权连接", "connector", required=True),
                    query=field("查询参数名", "key", "box_code", required=True),
                    path=field("查询值字段", "path", "vision.fields.box_code", required=True),
                    flag=field("有效记录字段", "path", "valid", required=True),
                    select=field("保留结果字段", "tags", ["order_id"])),
-    "knowledge": node("知识库检索", "数据", ALL, {"out": "data", "empty": "data"}, deferred=True,
+    "knowledge": node("知识库检索", "业务", ALL, {"out": "data", "empty": "data"}, deferred=True,
                       collection=field("知识库", "collection", "", required=True),
                       query=field("默认检索词", "text", ""), path=field("从字段取检索词", "path", ""),
                       limit=field("引用上限", "int", 3, min=1, max=8)),
@@ -170,7 +223,7 @@ NODES = {
                    status=field("记录状态", "select", "observed", choices={"observed": "已观察", "pending": "待核验",
                                  "confirmed": "已核验", "rejected": "已排除"}),
                    evidence=field("保存原图证据", "bool", True)),
-    "count": node("计数／越线计数", "动作", ALL, {"out": "data", "threshold": "data"}, deferred=True,
+    "count": node("计数统计", "业务", ALL, {"out": "data", "threshold": "data"}, deferred=True,
                   metric=field("指标标识", "key", "passages", required=True), direction=DIRECTION,
                   labels=LABELS,
                   period=field("统计周期", "select", "day", choices={"hour": "小时", "day": "日",
@@ -244,6 +297,16 @@ FIELD_HELP = {
     "reason": "记录样本来源，便于后续按场景筛选和复盘。",
     "metadata": "额外的 JSON 元数据，会原样写入样本，方便对接外部标注系统。",
     "at": "每天固定时刻，24 小时制，多个时刻用逗号分隔，例如 08:00,12:30,18:00。",
+    "rule": "选择这条区域规则要判断什么；保存时会自动换成对应的底层运行节点。",
+    "sensitivity": "轨迹匹配灵敏度：越大越容易把相邻帧认成同一个人，也更容易被遮挡干扰。",
+    "track": "开启后会给目标分配轨迹编号，越线、停留、计数去重都依赖它。",
+    "min_size": "目标框的最短边小于该像素值时不参与后续规则；0 表示不限制。",
+    "fps": "希望这个检测节点按多少帧每秒取样；0 表示跟随布控设置的采样帧率。",
+    "record": "勾选后把本次结果写入事件中心，方便时间线回看和统计。",
+    "alarm": "勾选后生成一条告警，进入报警管理和通知流程。",
+    "notify": "勾选后按布控配置的渠道推送通知；必须先勾选「生成告警」。",
+    "review": "勾选后把结果转人工复核，确认后才继续通知等后续动作。",
+    "sample": "勾选后把当前图片和检测框保存为训练样本，需要先选择数据集。",
 }
 
 # 首次搭建不需要改的参数，收进「高级参数」折叠区，减少右侧面板的压迫感。
@@ -252,6 +315,9 @@ ADVANCED_FIELDS = {
     "zone_density": {"iou", "missed"},
     "zone_dwell": {"iou", "missed"},
     "line_crossing": {"iou", "missed"},
+    "detect": {"fps", "min_size"},
+    "zone_rule": {"missed", "grace", "sensitivity", "once"},
+    "output": {"status", "evidence", "severity", "require_review", "policy", "metadata"},
     "direction": {"tolerance", "displacement"},
     "crop": {"limit"},
     "knowledge": {"limit"},
@@ -273,6 +339,11 @@ FIELD_PLACEHOLDERS = {
     ("condition", "value"): "例如 \"SMOKE\" 或 true",
     ("interval", "at"): "08:00,12:30,18:00",
     ("vlm", "fields_out"): "例如 box_code, person_name",
+    ("zone_rule", "region"): "region",
+    ("zone_rule", "line"): "line",
+    ("output", "kind"): "例如 entered_zone / people_count / smoking",
+    ("output", "title"): "例如 东门区域入侵",
+    ("output", "dataset"): "选择「训练样本」里已创建的数据集",
 }
 
 # 个别字段在不同节点里语义不同，需要单独覆盖通用说明。
@@ -286,6 +357,24 @@ FIELD_HELP_BY_NODE = {
     ("cooldown", "scope"): "整条布控＝所有目标共用一个冷却；逐目标＝每个目标单独冷却。",
     ("intrusion", "scope"): "区域占用＝同一区域只报一次；逐目标＝每个目标各报一次。",
     ("area", "scope"): "区域占用＝同一区域只报一次；逐目标＝每个目标各报一次。",
+    ("detect", "track"): "开启后自动插入「多帧跟踪」，让越线、停留、计数去重能拿到稳定 track_id。",
+    ("detect", "scope"): "整帧＝直接检测摄像机画面；上游目标＝先按上游目标框裁出小图再检测，适合抽烟、安全帽等二级识别。",
+    ("detect", "min_size"): "目标框最短边小于该像素值时直接丢弃，适合过滤远处噪点；0 表示不过滤。",
+    ("detect", "fps"): "这个检测节点期望的取帧频率；0 表示沿用「AI 布控」里按摄像头设置的采样帧率。",
+    ("zone_rule", "rule"): "入侵看目标是否进入区域；越线看过线方向；停留/离岗看持续时间；密度看人数阈值；计数只保留同轨迹一次。",
+    ("zone_rule", "region"): "区域在「AI 布控」里按摄像头各自绘制；入侵、停留、密度、离岗必须画区域。",
+    ("zone_rule", "line"): "越线规则使用「AI 布控」里按摄像头绘制的警戒线。",
+    ("zone_rule", "direction"): "越线时只统计指定方向；「双向」表示两个方向都算。",
+    ("zone_rule", "count"): "区域密度规则使用：区域内去重后人数达到该值就触发。",
+    ("zone_rule", "seconds"): "停留或离岗规则使用：持续满足条件达到该秒数才触发。",
+    ("zone_rule", "sensitivity"): "轨迹匹配 IoU：越大越容易把相邻帧认成同一目标；人走太快或帧率低时可适当调低。",
+    ("zone_rule", "scope"): "区域入侵去重方式：区域占用＝整块区域只报一次；逐目标＝每个人各报一次。",
+    ("output", "record"): "写入事件中心，事件类型和名称取下面的「事件类型标识」「事件名称」。",
+    ("output", "alarm"): "生成告警并进入通知流程；只存事件不告警时可以不勾。",
+    ("output", "notify"): "勾选后必须同时勾选「生成告警」，否则没有可推送的告警。",
+    ("output", "review"): "把事件/告警转人工复核；和「通知条件」里的「只在人工确认后」配合使用。",
+    ("output", "sample"): "保存当前画面和检测框为训练样本；必须选择目标数据集。",
+    ("output", "dataset"): "样本写入的目标数据集，可在「训练样本」里创建。",
 }
 
 for _node_name, _node_definition in NODES.items():
@@ -309,8 +398,10 @@ NODE_HELP = {
     "line_crossing": "业务节点：目标跨过布控页绘制的警戒线就触发，通常接「计数」统计进出人数。内部自动完成跟踪。",
     "frame": "流程入口，代表这一路摄像头的视频来源；实际采样帧率在「AI 布控」里按绑定设置。",
     "observe": "需要跨帧保留状态时使用，例如跟踪、越线和滞留；采样帧率同样在「AI 布控」里设置。",
-    "motion": "读取整帧后先判断画面是否变化；只有变化才放行，是 YOLO 之前的算力过滤器。",
-    "detect": "用 YOLO 小模型检测目标，可多选要检测的类别。",
+    "motion": "画面变化过滤：输入画面，只有画面明显变化才继续输出，用来省算力。",
+    "detect": "目标检测：输入画面或上游目标裁剪，输出目标框；可选跨帧跟踪、最小尺寸过滤和取帧频率。",
+    "zone_rule": "区域规则：输入目标或轨迹，按入侵/越线/停留/密度/离岗/计数输出事实。",
+    "output": "事件输出：输入任意结果，按勾选顺序写事件、生成告警、推送通知、转人工复核和保存训练样本。",
     "detect_async": "对裁剪图再做一次检测，用于二级复核，不阻塞主流程。",
     "filter": "按目标类别或置信度过滤检测结果。",
     "object_gate": "判断当前帧有没有目标，分成有目标和没有目标两条分支。",
@@ -333,10 +424,11 @@ NODE_HELP = {
                 "也可以从「视频输入」拉出定时分支，或把两条链汇合到同一个下游节点。",
     "cooldown": "同一事件在冷却时间内只放行一次，避免告警刷屏。",
     "count_gate": "同一轨迹只保留一次，用于计数去重。",
-    "condition": "根据字段值走不同分支，例如判断出库单是否存在。",
+    "condition": "条件分支：输入结论或事实，按字段值输出「是 / 否 / 无法判断」三路。",
     "merge": "把两路以上数据汇合回一条，是「双触发」的标准做法：例如 YOLO 识别链和定时触发链都接到这里，"
              "再送视觉大模型。「任一分支」是哪一路先到就继续；「等待所有输入」要求同一帧两路都有数据。",
-    "vlm": "调用视觉大模型。「画面理解」只提取结构化字段；「场景判定」只输出场景状态、置信度和原因；"
+    "vlm": "视觉大模型：输入画面或目标，输出结论、置信度和结构化字段。"
+           "「画面理解」只提取结构化字段；「场景判定」只输出场景状态、置信度和原因；"
            "「理解 + 判定」两者都做。旧流程没有使用方式时按已配置的字段和场景自动推断。"
            "模型必须返回 JSON：{summary, fields:{字段:值}, scenes:{场景:{status:hit/miss/unknown, score, reason}}}；"
            "后端会自动兼容 Markdown 代码块围栏和前后说明文字，缺少证据时返回 unknown 或 null。"
@@ -344,10 +436,10 @@ NODE_HELP = {
            "标注整帧/标注当前图像会把当前检测框、布控区域和警戒线画到图上，适合区域入侵、越线、计数、"
            "滞留、密度、离岗等后处理之后的场景复核。",
     "scene": "根据视觉大模型返回的场景结果分流。",
-    "lookup": "查询外部系统（如库存、出库单），只允许只读 GET。",
-    "knowledge": "检索知识库，为判定提供依据。",
+    "lookup": "外部数据查询：输入事实，查询库存/出库单等外部系统，输出查到、没有记录或查询异常。只允许只读 GET。",
+    "knowledge": "知识库检索：输入文本或事实，输出可引用的知识片段，为判定提供依据。",
     "record": "把结果写成业务事件，供时间线和业务问数查询。",
-    "count": "计数并入库；可设置阈值触发后续告警。",
+    "count": "计数统计：输入目标或事实，输出累计数值，并在达到阈值时输出阈值信号。",
     "review": "提交人工复核，确认后才继续后续动作。",
     "alarm": "生成告警，进入报警管理和通知流程。",
     "notify": "按策略发送通知。",
@@ -383,6 +475,18 @@ NODE_DETAIL = {
                      "输出：越线事实（含方向、track_id）。\n"
                      "典型：视频输入 → 目标检测 → 越线计数 → 计数 → 记录。\n"
                      "坑：警戒线在「AI 布控」里按摄像头绘制；没有轨迹时不会触发；进出人数用「计数」节点按方向累计。",
+    "zone_rule": "作用：一个节点覆盖入侵、越线、停留、密度、离岗和计数去重六种区域规则，保存时自动展开成对应运行节点。\n"
+                 "输入：目标框或轨迹。\n"
+                 "输出：区域/越线/停留/密度/离岗事实，或去重后的轨迹（计数规则）。\n"
+                 "典型：目标检测 → 区域规则(区域入侵) → 视觉大模型(判定) → 事件输出。\n"
+                 "坑：规则决定实际参数——入侵看区域，越线看警戒线和方向，停留/离岗看持续时间，密度看人数阈值；"
+                 "区域和警戒线都在「AI 布控」里按摄像头各自绘制。",
+    "output": "作用：一次配置事件、告警、通知、人工复核和训练样本，保存时按固定顺序展开成动作链。\n"
+              "输入：任意上游结果。\n"
+              "输出：无（产生事件、告警、通知、复核单和样本等副作用）。\n"
+              "典型：视觉大模型(判定) → 事件输出(存事件 + 告警 + 通知)。\n"
+              "坑：推送通知必须先勾选生成告警；存训练样本必须先选择数据集；"
+              "动作顺序固定为 存事件 → 告警 → 通知 → 复核 → 样本，重复编译不会重复插入节点。",
     "frame": "作用：一路摄像头的视频入口，代表「这一帧从监控来」。\n"
              "输入：无（流程起点）。\n"
              "输出：图像。\n"
@@ -398,13 +502,13 @@ NODE_DETAIL = {
               "输出：有变化 / 无变化 两路。\n"
               "典型：视频输入 → 画面变化 →(有变化) 目标检测。\n"
               "坑：静态场景、光照突变、摄像头抖动都会误判变化；人站着不动时也可能被判无变化，需要配合跟踪或改用逐帧检测。",
-    "detect": "作用：用 YOLO 小模型在当前画面里检测目标，输出目标框列表。\n"
-              "输入：图像（任意上游）。\n"
-              "输出：目标框（label / score / box）。\n"
-              "典型：视频输入 → 目标检测 → 多帧跟踪 → 区域在场。\n"
+    "detect": "作用：用一个检测模型找目标；可选跨帧跟踪、上游目标裁剪、最小尺寸过滤和取帧频率。\n"
+              "输入：画面，或上游目标框（开启「上游目标裁剪」时会先插入裁剪）。\n"
+              "输出：目标框（label / score / box）；开启跨帧跟踪后输出带 track_id 的轨迹。\n"
+              "典型：视频输入 → 目标检测(人) → 区域规则；或 目标检测(人) → 目标检测(裁剪,抽烟) → 视觉大模型。\n"
               "坑：必须勾选「目标类别」，否则节点直接报错停机，避免「所有类别都报」；"
               "「最低置信度」就是召回率旋钮，0.25 左右适合人形/车辆召回，0.4 以上更保守；"
-              "布控里还能按摄像头覆盖这个值。",
+              "「最小目标边长」用来过滤远处噪点；「取帧频率」0 表示沿用布控采样帧率。",
     "detect_async": "作用：对上游裁剪出的目标小图再做一次 YOLO 检测，用于二级复核，不阻塞主流程。\n"
                     "输入：任意（通常接「逐目标裁剪」）。\n"
                     "输出：二级检测目标框 / 检测异常。\n"
@@ -555,6 +659,7 @@ PORT_HELP = {
     "zone_dwell": {"out": ("滞留事实", "停留超过阈值的事件；接去重、记录、视觉大模型或告警。")},
     "zone_absence": {"out": ("离岗事实", "区域持续无人达到时长的事件；接去重、记录或告警。")},
     "line_crossing": {"out": ("越线事实", "目标跨越警戒线的事实事件；接计数、记录或告警。")},
+    "zone_rule": {"out": ("规则事实", "按规则输出的区域/越线/停留/密度/离岗事实；计数规则输出去重后的轨迹。")},
     "frame": {"out": ("视频画面", "当前摄像头的原始画面，接任何视觉节点。")},
     "observe": {"out": ("连续视频帧", "保留跨帧状态时从这里进入，接跟踪、越线、滞留等节点。")},
     "motion": {
@@ -674,6 +779,7 @@ def _next_step_examples(kind, *, exclude=None, limit=3):
 
 
 for _node_name, _node_definition in NODES.items():
+    _node_definition["palette"] = _node_name in PALETTE_NODES
     _node_definition["description"] = NODE_HELP.get(_node_name, "")
     _node_definition["detail"] = NODE_DETAIL.get(_node_name, "")
     _node_definition["output_help"] = {
@@ -695,6 +801,8 @@ def register_node(name, definition, handler, *, terminal=False, needs_image=Fals
         raise ValueError(f"Invalid or duplicate node: {name}")
     if external and not definition.get("deferred"):
         raise ValueError("External nodes must be deferred")
+    definition.setdefault("palette", False)
+    definition.setdefault("compile_only", False)
     NODES[name] = definition
     EXTENSIONS[name] = dict(handler=handler, terminal=terminal, needs_image=needs_image, external=external)
 
@@ -808,6 +916,258 @@ def _field(value, spec, strict):
     return value
 
 
+_DETECT_EXPAND_FIELDS = ("track", "scope", "min_size", "fps")
+_ZONE_RULE_TARGETS = {
+    "intrusion": "intrusion",
+    "line_crossing": "line_crossing",
+    "dwell": "dwell",
+    "density": "density",
+    "absence": "absence",
+    "count_gate": "count_gate",
+}
+
+
+def _unique_node_id(ident, suffix, used):
+    """Deterministic child id for compile-time expansion."""
+    base = f"{ident}__{suffix}"
+    if len(base) > 64:
+        digest = blake2b(f"{ident}:{suffix}".encode(), digest_size=6).hexdigest()
+        base = f"{ident[:48]}__{digest}"
+    candidate, index = base, 2
+    while candidate in used:
+        tail = f"_{index}"
+        candidate = f"{base[:64 - len(tail)]}{tail}"
+        index += 1
+    used.add(candidate)
+    return candidate
+
+
+def _clean_new_config(ident, name, config, strict):
+    """Validate fields of a compile-only node before it is rewritten."""
+    spec = NODES[name]
+    if not isinstance(config, dict) or config.keys() - spec["fields"].keys():
+        _fail(f"{ident} 存在未知参数", node=ident)
+    clean = {}
+    for key, definition in spec["fields"].items():
+        try:
+            clean[key] = _field(config.get(key, definition["default"]), definition, strict)
+        except GraphError as exc:
+            _fail(f"{ident} · {definition['label']}：{exc}", node=ident)
+    return clean
+
+
+def _new_partial_field(ident, name, config, key, strict):
+    definition = NODES[name]["fields"][key]
+    try:
+        return _field(config.get(key, definition["default"]), definition, strict)
+    except GraphError as exc:
+        _fail(f"{ident} · {definition['label']}：{exc}", node=ident)
+
+
+def _expand_detect(raw, used, strict):
+    ident = raw["id"]
+    config = raw.get("config", {})
+    extras = {key: _new_partial_field(ident, "detect", config, key, strict)
+              for key in _DETECT_EXPAND_FIELDS}
+    base = {key: value for key, value in config.items() if key not in _DETECT_EXPAND_FIELDS}
+    nodes = [{**raw, "config": base}]
+    edges, head, tail = [], ident, ident
+    if extras["scope"] == "upstream":
+        crop_id = _unique_node_id(ident, "crop", used)
+        nodes.append(dict(id=crop_id, type="crop", x=raw.get("x", 0) - 250, y=raw.get("y", 0),
+                          config={"padding": 0.15, "limit": 8}))
+        edges.append((crop_id, "out", ident))
+        head = crop_id
+    if extras["min_size"] > 0:
+        filter_id = _unique_node_id(ident, "filter", used)
+        nodes.append(dict(id=filter_id, type="filter", x=raw.get("x", 0) + 250, y=raw.get("y", 0),
+                          config={"labels": base.get("labels") or [],
+                                  "min_score": base.get("min_score", 0.25),
+                                  "min_size": extras["min_size"]}))
+        edges.append((tail, "out", filter_id))
+        tail = filter_id
+    if extras["track"]:
+        track_id = _unique_node_id(ident, "track", used)
+        nodes.append(dict(id=track_id, type="track", x=raw.get("x", 0) + 500, y=raw.get("y", 0),
+                          config={"iou": 0.3, "missed": 8}))
+        edges.append((tail, "out", track_id))
+        tail = track_id
+    return nodes, head, tail, edges
+
+
+def _expand_zone_rule(raw, used, strict, upstream_kind):
+    ident, config = raw["id"], raw.get("config", {})
+    clean = _clean_new_config(ident, "zone_rule", config, strict)
+    target = _ZONE_RULE_TARGETS[clean["rule"]]
+    mapped = {}
+    if target in {"dwell", "absence"}:
+        mapped["seconds"] = clean["seconds"]
+    elif target == "density":
+        mapped["count"] = clean["count"]
+    if target == "intrusion":
+        mapped.update(region=clean["region"], labels=clean["labels"], scope=clean["scope"],
+                      grace=clean["grace"],
+                      iou=clean["sensitivity"], missed=clean["missed"])
+    elif target == "line_crossing":
+        mapped.update(line=clean["line"], region=clean["region"], labels=clean["labels"],
+                      direction=clean["direction"], once=clean["once"],
+                      iou=clean["sensitivity"], missed=clean["missed"])
+    if target not in {"dwell", "density", "absence"}:
+        return [{**raw, "type": target, "config": mapped}], ident, []
+    nodes, edges, head = [], [], ident
+    if upstream_kind != "presence":
+        presence_id = _unique_node_id(ident, "presence", used)
+        nodes.append(dict(id=presence_id, type="presence", x=raw.get("x", 0) - 250,
+                          y=raw.get("y", 0),
+                          config={"region": clean["region"], "labels": clean["labels"]}))
+        if upstream_kind == "tracks":
+            head = presence_id
+        else:
+            track_id = _unique_node_id(ident, "track", used)
+            nodes.append(dict(id=track_id, type="track", x=raw.get("x", 0) - 500,
+                              y=raw.get("y", 0),
+                              config={"iou": clean["sensitivity"], "missed": clean["missed"]}))
+            edges.append((track_id, "out", presence_id))
+            head = track_id
+        edges.append((presence_id, "out", ident))
+    nodes.append(dict(id=ident, type=target, x=raw.get("x", 0), y=raw.get("y", 0),
+                      config=mapped))
+    return nodes, head, edges
+
+
+def _upstream_kind(ident, edges, by_id, seen=None):
+    """Best-effort concrete input kind for compile-time chain insertion."""
+    seen = set() if seen is None else seen
+    if ident in seen:
+        return None
+    seen.add(ident)
+    incoming = [edge for edge in edges
+                if isinstance(edge, dict) and edge.get("target") == ident]
+    if len(incoming) != 1:
+        return None
+    source, port = incoming[0].get("source"), incoming[0].get("output")
+    raw = by_id.get(source)
+    if not isinstance(raw, dict):
+        return None
+    name, config = raw.get("type"), raw.get("config") or {}
+    spec = NODES.get(name)
+    if spec is None:
+        return None
+    kind = spec["outputs"].get(port)
+    if kind == "same":
+        return _upstream_kind(source, edges, by_id, seen)
+    if name == "detect" and config.get("track") is True:
+        return "tracks"
+    return kind
+
+
+def _expand_output(raw, used, strict):
+    ident, config = raw["id"], raw.get("config", {})
+    clean = _clean_new_config(ident, "output", config, strict)
+    selected = [name for name in ("record", "alarm", "notify", "review", "sample") if clean[name]]
+    if not selected:
+        _fail(f"{ident} · 事件输出至少需要勾选一个动作", node=ident)
+    if clean["notify"] and not clean["alarm"]:
+        _fail(f"{ident} · 推送通知需要同时勾选「生成告警」", node=ident)
+    mapping = clean.get("input_map") or {}
+    nodes, built, edges = [], {}, []
+
+    def make(name, action_config):
+        ident_new = _unique_node_id(ident, name, used)
+        action_config = dict(action_config)
+        inherited = {key: path for key, path in mapping.items()
+                     if key in NODES[name]["fields"] and key != "input_map"}
+        if inherited:
+            action_config["input_map"] = inherited
+        nodes.append(dict(id=ident_new, type=name, x=raw.get("x", 0), y=raw.get("y", 0),
+                          config=action_config))
+        built[name] = ident_new
+        return ident_new
+
+    if clean["record"]:
+        make("record", {"kind": clean["kind"], "title": clean["title"],
+                        "status": clean["status"], "evidence": clean["evidence"]})
+    if clean["alarm"]:
+        make("alarm", {"kind": clean["kind"], "title": clean["title"],
+                       "severity": clean["severity"], "require_review": clean["require_review"]})
+    if clean["notify"]:
+        make("notify", {"policy": clean["policy"]})
+    if clean["review"]:
+        make("review", {})
+    if clean["sample"]:
+        make("sample", {"dataset": clean["dataset"], "reason": clean["reason"],
+                        "metadata": clean["metadata"]})
+
+    head, carrier = None, None
+    for name in ("record", "alarm"):
+        if name not in built:
+            continue
+        if carrier:
+            edges.append((carrier, "out", built[name]))
+        else:
+            head = built[name]
+        carrier = built[name]
+    if "notify" in built:
+        # 通知没有输出端口，只能作为告警之后的终止分支。
+        edges.append((built["alarm"], "out", built["notify"]))
+    for name in ("review", "sample"):
+        if name not in built:
+            continue
+        if carrier:
+            edges.append((carrier, "out", built[name]))
+        else:
+            head = built[name]
+        carrier = built[name]
+    return nodes, head, edges
+
+
+def _expand_graph(graph, strict):
+    """Expand V2 business nodes into the legacy runtime contract."""
+    used = {raw.get("id") for raw in graph["nodes"]
+            if isinstance(raw, dict) and isinstance(raw.get("id"), str)}
+    by_id = {raw.get("id"): raw for raw in graph["nodes"] if isinstance(raw, dict)}
+    nodes, internal, input_alias, output_alias = [], [], {}, {}
+    for raw in graph["nodes"]:
+        if not isinstance(raw, dict):
+            nodes.append(raw)
+            continue
+        name, ident = raw.get("type"), raw.get("id")
+        if name == "zone_rule" and isinstance(ident, str) and isinstance(raw.get("config", {}), dict):
+            expanded, head, expanded_edges = _expand_zone_rule(
+                raw, used, strict, _upstream_kind(ident, graph["edges"], by_id))
+            nodes.extend(expanded)
+            input_alias[ident] = head
+            internal.extend(expanded_edges)
+        elif name == "output" and isinstance(ident, str) and isinstance(raw.get("config", {}), dict):
+            expanded, head, expanded_edges = _expand_output(raw, used, strict)
+            nodes.extend(expanded)
+            input_alias[ident] = head
+            internal.extend(expanded_edges)
+        elif name == "detect" and isinstance(ident, str) and isinstance(raw.get("config", {}), dict):
+            expanded, head, tail, expanded_edges = _expand_detect(raw, used, strict)
+            nodes.extend(expanded)
+            input_alias[ident] = head
+            output_alias[ident, "out"] = tail
+            internal.extend(expanded_edges)
+        else:
+            nodes.append(raw)
+    edges = []
+    for raw in graph["edges"]:
+        if not isinstance(raw, dict):
+            edges.append(raw)
+            continue
+        edge = dict(raw)
+        source, output, target = edge.get("source"), edge.get("output"), edge.get("target")
+        if isinstance(source, str) and isinstance(output, str):
+            edge["source"] = output_alias.get((source, output), source)
+        if isinstance(target, str):
+            edge["target"] = input_alias.get(target, target)
+        edges.append(edge)
+    edges.extend(dict(source=source, output=output, target=target)
+                 for source, output, target in internal)
+    return {"schema": graph.get("schema", 1), "nodes": nodes, "edges": edges}
+
+
 def compile_graph(graph, *, strict=True):
     from app.workflows.extensions import load_extensions
 
@@ -818,6 +1178,9 @@ def compile_graph(graph, *, strict=True):
         _fail("流程需要节点列表和连线列表")
     if len(graph["nodes"]) > 64 or len(graph["edges"]) > 128 or _json_size(graph) > 160_000:
         _fail("流程大小超出限制")
+    graph = _expand_graph(graph, strict)
+    if len(graph["nodes"]) > 512 or len(graph["edges"]) > 2048 or _json_size(graph) > 1_000_000:
+        _fail("流程展开后大小超出限制")
     nodes, edges, geometry = {}, [], {}
     for raw in graph["nodes"]:
         if not isinstance(raw, dict):
@@ -850,6 +1213,10 @@ def compile_graph(graph, *, strict=True):
                 _fail(f"{ident} · 输入映射：未知参数 {target}", node=ident)
             if definition["kind"] not in _MAPPABLE:
                 _fail(f"{ident} · 输入映射：{definition['label']} 不支持从上游字段映射", node=ident)
+        if name == "detect":
+            # 这些是面板契约字段，已经展开成独立节点，运行时检测节点不再保留。
+            for key in _DETECT_EXPAND_FIELDS:
+                clean.pop(key, None)
         pos = []
         for axis in ("x", "y"):
             coord = raw.get(axis, 0)

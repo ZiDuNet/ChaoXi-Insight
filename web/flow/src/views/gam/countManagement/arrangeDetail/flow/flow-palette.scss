@@ -1,0 +1,98 @@
+@use 'sass:color';
+
+// Palette shared by the orchestration editor, its detached dialog, and model IO.
+.flow-theme {
+  --flow-canvas: var(--bg-secondary);
+  --flow-scene-canvas: #f7f9fc;
+  --flow-grid: #dce2ea;
+  --flow-node: #ffffff;
+  --flow-node-border: #d2dbe7;
+  --flow-node-shadow: 0 2px 5px rgba(24, 34, 51, 0.045);
+  --flow-node-text: #283142;
+  --flow-node-icon-bg: var(--primary-soft-bg);
+  --flow-node-icon-selected: var(--primary-color);
+  --flow-node-hover-border: #9ba7b7;
+  --flow-edge: #8893a2;
+  --flow-handle-ring: #ffffff;
+  --flow-end-bg: #20222d;
+  --flow-end-outline: transparent;
+  --flow-end-text: #ffffff;
+  --flow-selected-ring: var(--accent-selected-ring, rgba(88, 82, 223, 0.12));
+  --flow-icon-blue-bg: #eff6ff;
+  --flow-icon-purple-bg: var(--el-color-primary-light-9);
+  --flow-icon-purple-text: var(--primary-dark);
+  --flow-icon-orange-bg: #fff7ed;
+  --flow-icon-orange-text: #ea580c;
+  --flow-icon-green-bg: #f0fdf4;
+  --flow-icon-green-text: var(--success-color);
+  --flow-stage-label: var(--flow-node-text);
+  --flow-delete-bg: #ffffff;
+  --flow-delete-hover: #fef0f0;
+  --flow-danger-button-bg: var(--danger-color);
+  --flow-disabled-bg: var(--border-color);
+  --flow-disabled-text: var(--text-secondary);
+  --flow-action-border: #d1d5db;
+  --flow-action-disabled-border: #cfd4dc;
+  --flow-scrollbar: #d1d5db;
+  --flow-panel-shadow: var(--shadow-md);
+  --flow-info-bg: var(--bg-subtle);
+  --flow-warning-bg: #fdf6ec;
+  --flow-io-header-bg: #f8f9fb;
+  --flow-mode-bg: rgba(255, 255, 255, 0.92);
+}
+
+html[data-theme='dark'] .flow-theme {
+  --flow-canvas: #1b1f27;
+  --flow-scene-canvas: var(--flow-canvas);
+  --flow-grid: #333c49;
+  --flow-node: #282f3b;
+  --flow-node-border: var(--border-color);
+  --flow-node-shadow: 0 2px 5px rgba(0, 0, 0, 0.16);
+  --flow-node-text: #e8ebf1;
+  --flow-node-hover-border: #8996aa;
+  --flow-edge: #929daf;
+  --flow-handle-ring: #282f3b;
+  --flow-end-bg: #14171d;
+  --flow-end-outline: #566274;
+  --flow-end-text: #e8ebf1;
+  --flow-selected-ring: var(--accent-selected-ring, rgba(155, 140, 255, 0.16));
+  --flow-icon-blue-bg: #312d49;
+  --flow-icon-purple-bg: #312d49;
+  --flow-icon-purple-text: #b0a3ff;
+  --flow-icon-orange-bg: #3b3026;
+  --flow-icon-orange-text: #f5b572;
+  --flow-icon-green-bg: #263b32;
+  --flow-icon-green-text: #8bd6a8;
+  --flow-stage-label: var(--text-secondary);
+  --flow-delete-bg: #332a34;
+  --flow-delete-hover: #4a303a;
+  --flow-danger-button-bg: #b94154;
+  --flow-disabled-bg: #242b35;
+  --flow-disabled-text: #929daf;
+  --flow-action-border: #8995a8;
+  --flow-action-disabled-border: #404957;
+  --flow-scrollbar: #5f6b7e;
+  --flow-panel-shadow: 0 12px 40px rgba(0, 0, 0, 0.32), 0 4px 12px rgba(0, 0, 0, 0.2);
+  --flow-info-bg: #292638;
+  --flow-warning-bg: #403322;
+  --flow-io-header-bg: #20252e;
+  --flow-mode-bg: #20252e;
+}
+
+// Use the same stage tone for the icon and the short marker above its cards.
+@each $stage, $light, $dark in (
+  input #3079c7 #82baff,
+  detect #7357cb #b4a2ff,
+  rule #b76f28 #f2b778,
+  output #16877e #73d4c5
+) {
+  .flow-theme [data-flow-stage='#{$stage}'] {
+    --flow-stage-accent: #{$light};
+    --flow-node-icon-bg: #{color.mix($light, #fff, 12%)};
+  }
+
+  html[data-theme='dark'] .flow-theme [data-flow-stage='#{$stage}'] {
+    --flow-stage-accent: #{$dark};
+    --flow-node-icon-bg: #{color.mix($dark, #282f3b, 12%)};
+  }
+}

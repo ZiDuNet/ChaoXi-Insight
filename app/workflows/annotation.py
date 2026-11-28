@@ -127,6 +127,15 @@ def evidence_cache_path(asset_id):
     return root() / "evidence" / key[:2] / (key + f".{EVIDENCE_VERSION}.jpg")
 
 
+def _evidence_signature(data, geometry):
+    import hashlib
+    import json
+
+    basis = json.dumps({"data": data, "geometry": geometry}, sort_keys=True,
+                       ensure_ascii=False, default=str)
+    return hashlib.sha256(basis.encode("utf-8")).hexdigest()[:24]
+
+
 def annotated_event_bytes(asset, event):
     """Draw the event's detection boxes and deployment geometry over its evidence image.
 
@@ -135,11 +144,21 @@ def annotated_event_bytes(asset, event):
     """
     if asset is None or event is None:
         return None
-    from app.workflows.resources import image_path
+    from app.workflows.resources import atomic_file, image_path
 
     data = event.data if isinstance(event.data, dict) else {}
     binding = getattr(event, "binding", None)
     geometry = binding.geometry if binding and isinstance(binding.geometry, dict) else {}
+    signature = _evidence_signature(data, geometry)
+    cache = evidence_cache_path(asset.pk)
+    signature_path = cache.with_name(cache.name + ".sig")
+    try:
+        cached = cache.read_bytes() if signature_path.read_text(encoding="ascii") == signature else None
+    except OSError:
+        cached = None
+    if cached:
+        return cached
+
     fact = data.get("fact") if isinstance(data.get("fact"), dict) else {}
     # Draw the slot the event fired on first, then every other deployment slot.
     # Evidence must always show the fence/line the operator configured, even
@@ -217,4 +236,12 @@ def annotated_event_bytes(asset, event):
     if not drawn:
         return None
     ok, encoded = cv2.imencode(".jpg", pixels, [cv2.IMWRITE_JPEG_QUALITY, 92])
-    return encoded.tobytes() if ok else None
+    if not ok:
+        return None
+    payload = encoded.tobytes()
+    try:
+        atomic_file(cache, lambda output: output.write(payload))
+        atomic_file(signature_path, lambda output: output.write(signature.encode("ascii")))
+    except OSError:
+        pass
+    return payload

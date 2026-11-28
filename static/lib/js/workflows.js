@@ -8,7 +8,8 @@
   const $$ = (selector) => [...document.querySelectorAll(selector)];
   const state = {
     bootstrap: null, current: null, graph: null, selected: null, edgeSelected: null, lastDeletion: null,
-    connectionDrag: null,
+    connectionDrag: null, chainMode: true, chainInsertIndex: null, undoStack: [],
+    inspectorError: null, validation: null,
     binding: null, bindings: [], bindingRuntime: null, deadLetterCount: 0, deadLetters: [],
     bindingGeometry: {}, bindingSlots: new Map(),
     bindingSelected: new Set(),
@@ -92,6 +93,37 @@
     alarm: ["notify", "review", "record"],
   };
   const CONNECTION_GROUP_ORDER = { "视觉": 0, "后处理": 1, "控制": 2, "数据": 3, "动作": 4, "输入": 5 };
+  const CHAIN_PALETTE_FALLBACK = [
+    { key: "motion", type: "motion", label: "画面变化过滤", tone: "vision",
+      description: "先判断画面是否变化，减少无效检测。", ports: "画面 → 画面", icon: "motion" },
+    { key: "detect", type: "detect", label: "目标检测", tone: "vision",
+      description: "识别画面里的人、车等目标。", ports: "画面 / 目标裁剪 → 目标", icon: "detect" },
+    { key: "zone_rule", type: "intrusion", label: "区域规则", tone: "business",
+      description: "按入侵、越线、停留等业务规则判断。", ports: "目标 / 轨迹 → 事实", icon: "area" },
+    { key: "vlm", type: "vlm", label: "视觉大模型", tone: "ai",
+      description: "理解画面，或判断是否命中业务场景。", ports: "画面 / 目标 → 结论", icon: "vlm" },
+    { key: "condition", type: "condition", label: "条件分支", tone: "control",
+      description: "根据字段值决定「是 / 否」继续。", ports: "结论 / 事实 → 是 / 否", icon: "condition" },
+    { key: "lookup", type: "lookup", label: "外部数据查询", tone: "data",
+      description: "查询库存、单据等外部业务数据。", ports: "事实 → 数据", icon: "lookup" },
+    { key: "knowledge", type: "knowledge", label: "知识库检索", tone: "data",
+      description: "检索业务规则，为判断补充依据。", ports: "文本 / 事实 → 片段", icon: "knowledge" },
+    { key: "count", type: "count", label: "计数统计", tone: "action",
+      description: "按总计、小时或区域累计目标数量。", ports: "目标 / 事实 → 数值", icon: "count" },
+    { key: "output", type: "record", label: "事件输出", tone: "output",
+      description: "保存事件、告警、推送或训练样本。", ports: "任意 → 结束", icon: "record" },
+  ];
+  const CHAIN_FIELD_LAYOUT = {
+    motion: ["sensitivity"],
+    detect: ["model", "labels", "min_score", "image"],
+    zone_rule: ["region", "labels", "scope", "grace"],
+    vlm: ["model", "mode", "prompt", "image"],
+    condition: ["path", "op", "value"],
+    lookup: ["connector", "query", "path", "flag"],
+    knowledge: ["collection", "query", "path"],
+    count: ["metric", "period", "direction", "labels"],
+    output: ["kind", "title", "status", "evidence"],
+  };
   const typeLabel = (type) => PORT_TYPE_LABELS[type] || type || "未知数据";
   let flow = null;
 
@@ -308,8 +340,10 @@
     $("#workflowName").value = template ? template.label || "新流程" : "新流程";
     state.bootstrap.nodes.frame && setMessage("新建草稿");
     renderEditor();
-    resetCanvasView();
-    requestAnimationFrame(() => fitCanvas(.85));
+    if (!state.chainMode) {
+      resetCanvasView();
+      requestAnimationFrame(() => fitCanvas(.85));
+    }
     updateGuide();
     populateVersions();
     markSaved();
@@ -378,7 +412,12 @@
     if ($("#bindingWorkflow")) $("#bindingWorkflow").value = String(item.id);
     populateVersions(item);
     renderEditor();
-    if (needsWrapping(state.graph)) {
+    if (state.chainMode) {
+      requestAnimationFrame(() => {
+        const first = state.graph?.nodes?.find((node) => node.type !== "frame");
+        if (first) scrollChainNode(first.id);
+      });
+    } else if (needsWrapping(state.graph)) {
       autoLayout(true);
     } else {
       resetCanvasView();
@@ -751,11 +790,15 @@
     populateVersions();
     $("#workflowName").value = template.label;
     renderEditor();
-    if ((state.graph.nodes || []).length > 2) {
-      autoLayout(true);
-    } else {
-      resetCanvasView();
-      requestAnimationFrame(() => fitCanvas(.85));
+    if (!state.chainMode) {
+      if ((state.graph.nodes || []).length > 2) {
+        autoLayout(true);
+      } else {
+        resetCanvasView();
+        requestAnimationFrame(() => fitCanvas(.85));
+      }
+    } else if ((state.graph.nodes || []).length) {
+      requestAnimationFrame(() => scrollChainNode(state.graph.nodes[0].id));
     }
     updateGuide();
     setMessage(`已载入模板「${template.label}」，保存后发布`);
@@ -1214,6 +1257,471 @@
       `<div class="workflow-node-sub">${summary}</div>${legend}</div>`;
   }
 
+  function chainPalette() {
+    let raw = state.bootstrap?.palette || state.bootstrap?.node_palette;
+    if (raw && !Array.isArray(raw) && !raw.groups && raw.items) raw = raw.items;
+    const fallback = new Map(CHAIN_PALETTE_FALLBACK.map((item) => [item.key, item]));
+    let items = [];
+    if (Array.isArray(raw)) {
+      items = raw.map((item) => typeof item === "string" ? fallback.get(item) : item).filter(Boolean);
+    } else if (raw?.groups && Array.isArray(raw.groups)) {
+      items = raw.groups.flatMap((group) => (group.items || group.nodes || []).map((item) =>
+        typeof item === "string" ? item : { group: group.label || group.name, ...item }));
+    } else if (raw && typeof raw === "object") {
+      items = Object.entries(raw).map(([key, item]) =>
+        typeof item === "string" ? { ...fallback.get(key), label: item } : { key, ...item });
+    }
+    if (!items.length) items = CHAIN_PALETTE_FALLBACK;
+    return items.map((item, index) => {
+      const key = String(item.key || item.id || item.type || `node_${index}`);
+      const base = fallback.get(key) || {};
+      const type = String(item.type || item.node_type || item.engine_type || key);
+      return {
+        key,
+        type,
+        label: String(item.label || item.name || base.label || type),
+        description: String(item.description || item.desc || item.help || base.description || ""),
+        ports: String(item.ports || item.port_summary || base.ports || ""),
+        tone: String(item.tone || item.color || base.tone || "neutral"),
+        icon: String(item.icon || base.icon || type),
+      };
+    });
+  }
+
+  function chainPaletteEntry(key) {
+    return chainPalette().find((item) => item.key === key) || null;
+  }
+
+  function chainVisualKey(item) {
+    if (!item) return "";
+    if (item.chain_key && chainPaletteEntry(item.chain_key)) return item.chain_key;
+    if (item.type === "record") return "output";
+    if (["intrusion", "line_crossing", "zone_density", "zone_dwell", "zone_absence"].includes(item.type)) {
+      return "zone_rule";
+    }
+    return chainPaletteEntry(item.type) ? item.type : "";
+  }
+
+  function chainDisplay(item) {
+    const visual = chainPaletteEntry(chainVisualKey(item));
+    const definition = state.bootstrap?.nodes?.[item?.type];
+    return {
+      visual,
+      title: visual?.label || (definition ? nodeTitle(item, definition) : item?.type || "节点"),
+      description: visual?.description || definition?.description || "",
+      ports: visual?.ports || (definition ? nodePortSummary(definition) : ""),
+      definition,
+    };
+  }
+
+  function chainFieldLayout(item) {
+    const key = chainVisualKey(item);
+    if (key === "output" && item?.type === "alarm") {
+      return ["kind", "title", "severity", "require_review"];
+    }
+    return CHAIN_FIELD_LAYOUT[key] || null;
+  }
+
+  function chainSequenceInfo() {
+    const nodes = state.graph?.nodes || [];
+    const edges = state.graph?.edges || [];
+    const byId = new Map(nodes.map((item) => [item.id, item]));
+    const incoming = new Map(nodes.map((item) => [item.id, []]));
+    const outgoing = new Map(nodes.map((item) => [item.id, []]));
+    for (const edge of edges) {
+      if (!byId.has(edge.source) || !byId.has(edge.target)) continue;
+      outgoing.get(edge.source).push(edge.target);
+      incoming.get(edge.target).push(edge.source);
+    }
+    const positionValue = (item) => Number(item.x || 0) * 10000 + Number(item.y || 0);
+    const ready = nodes.filter((item) => !incoming.get(item.id).length)
+      .sort((left, right) => positionValue(left) - positionValue(right)
+        || String(left.id).localeCompare(String(right.id)));
+    const order = [];
+    const degree = new Map(nodes.map((item) => [item.id, incoming.get(item.id).length]));
+    while (ready.length) {
+      const item = ready.shift();
+      order.push(item);
+      for (const target of outgoing.get(item.id) || []) {
+        degree.set(target, degree.get(target) - 1);
+        if (degree.get(target) === 0) {
+          ready.push(byId.get(target));
+          ready.sort((left, right) => positionValue(left) - positionValue(right)
+            || String(left.id).localeCompare(String(right.id)));
+        }
+      }
+    }
+    for (const item of nodes) if (!order.includes(item)) order.push(item);
+    const entry = order.find((item) => ["frame", "observe"].includes(item.type)
+      && !incoming.get(item.id).length)
+      || order.find((item) => ["frame", "observe"].includes(item.type)) || null;
+    const sequence = order.filter((item) => item.id !== entry?.id);
+    const chainNodes = [entry, ...sequence].filter(Boolean);
+    const internal = edges.filter((edge) =>
+      chainNodes.some((item) => item.id === edge.source)
+      && chainNodes.some((item) => item.id === edge.target));
+    let linear = true;
+    if (chainNodes.length > 1) {
+      for (let index = 1; index < chainNodes.length; index += 1) {
+        const previous = chainNodes[index - 1];
+        const current = chainNodes[index];
+        if (!edges.some((edge) => edge.source === previous.id && edge.target === current.id)) {
+          linear = false;
+          break;
+        }
+      }
+      if (internal.length !== chainNodes.length - 1) linear = false;
+    }
+    return { order, sequence, entry, chainNodes, linear, incoming, outgoing };
+  }
+
+  function chainNodeCard(item, index, info) {
+    const display = chainDisplay(item);
+    const definition = display.definition;
+    const card = make("article", "wf-chain-node");
+    card.dataset.nodeId = item.id;
+    card.dataset.tone = display.visual?.tone || "neutral";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", `${display.title}。点击配置，使用节点内箭头调整顺序，Delete 删除`);
+    card.classList.toggle("is-selected", state.selected === item.id);
+    if (state.inspectorError?.node === item.id) card.classList.add("is-invalid");
+    const trace = debugTraceState(item.id);
+    if (trace) {
+      card.classList.add(trace.state === "error" ? "is-debug-error"
+        : trace.state === "skipped" ? "is-debug-skipped" : "is-debug-ok");
+      if (state.debug.selected === item.id) card.classList.add("is-debug-current");
+    }
+    const top = make("div", "wf-chain-node-top");
+    const icon = make("span", "wf-chain-node-icon");
+    icon.innerHTML = nodeIconSvg(display.visual?.icon || item.type);
+    const copy = make("div", "wf-chain-node-copy");
+    const eyebrow = make("span", "wf-chain-node-eyebrow",
+      definition?.group || (display.visual?.tone === "output" ? "动作" : "业务"));
+    const title = make("strong", "wf-chain-node-title", display.title);
+    title.title = display.title;
+    const description = make("p", "wf-chain-node-desc", display.description || "配置这个节点的业务参数。");
+    const ports = make("span", "wf-chain-node-port-summary", display.ports || nodePortSummary(definition));
+    copy.append(eyebrow, title, description, ports);
+    const actions = make("div", "wf-chain-node-actions");
+    const up = make("button", "wf-chain-node-move", "↑");
+    up.type = "button";
+    up.title = "上移一位";
+    up.setAttribute("aria-label", "上移一位");
+    up.disabled = !canEdit || !info.linear || index <= 0;
+    up.addEventListener("click", (event) => {
+      event.stopPropagation();
+      moveChainNode(item.id, -1);
+    });
+    const down = make("button", "wf-chain-node-move", "↓");
+    down.type = "button";
+    down.title = "下移一位";
+    down.setAttribute("aria-label", "下移一位");
+    down.disabled = !canEdit || !info.linear || index >= info.sequence.length - 1;
+    down.addEventListener("click", (event) => {
+      event.stopPropagation();
+      moveChainNode(item.id, 1);
+    });
+    const remove = make("button", "wf-chain-node-remove", "×");
+    remove.type = "button";
+    remove.title = "删除节点";
+    remove.setAttribute("aria-label", `删除${display.title}`);
+    remove.disabled = !canEdit || item.type === "frame";
+    remove.addEventListener("click", (event) => {
+      event.stopPropagation();
+      state.selected = item.id;
+      state.edgeSelected = null;
+      deleteSelected().catch((error) => toast(error.message, true));
+    });
+    actions.append(up, down, remove);
+    top.append(icon, copy, actions);
+    card.append(top);
+
+    const inputs = inputTypesOf(definition);
+    if (inputs.length) {
+      const port = make("span", "wf-chain-port wf-chain-port-in");
+      port.title = `输入：${inputs.map((type) => inputTypeLabel(definition, type)).join(" / ")}`;
+      const label = make("span", "wf-chain-port-label wf-chain-port-label-in",
+        inputs.length >= 8 ? "任意输入" : inputs.map((type) => inputTypeLabel(definition, type)).join(" / "));
+      card.append(port, label);
+    }
+    const outputs = outputPortEntries(definition);
+    if (outputs.length) {
+      const step = outputs.length > 2 ? 21 : 24;
+      const start = outputs.length === 1 ? 91 : 69;
+      outputs.forEach((portInfo, outputIndex) => {
+        const port = make("span", "wf-chain-port wf-chain-port-out");
+        port.style.top = `${start + outputIndex * step}px`;
+        port.title = `输出 ${portInfo.index}：${portInfo.label}`;
+        const label = make("span", "wf-chain-port-label wf-chain-port-label-out", portInfo.label);
+        label.style.top = `${start + outputIndex * step}px`;
+        card.append(port, label);
+      });
+    }
+    card.addEventListener("click", () => selectChainNode(item.id));
+    card.addEventListener("keydown", (event) => {
+      if (event.target !== card) return;
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        selectChainNode(item.id);
+      }
+    });
+    return card;
+  }
+
+  function chainEndpoint(kind, title, description) {
+    const card = make("div", `wf-chain-endpoint wf-chain-endpoint-${kind}`);
+    const icon = make("span", "wf-chain-endpoint-icon", kind === "start" ? "▷" : "■");
+    const copy = make("div", "");
+    copy.append(make("strong", "", title), make("span", "", description));
+    card.append(icon, copy);
+    return card;
+  }
+
+  function appendChainLink(track, index, info) {
+    const previous = index === 0 ? info.entry : info.sequence[index - 1];
+    const previousDefinition = state.bootstrap?.nodes?.[previous?.type];
+    const terminal = Boolean(previousDefinition && !Object.keys(previousDefinition.outputs || {}).length);
+    const link = make("div", "wf-chain-link");
+    link.append(make("span", "wf-chain-line"));
+    const plus = make("button", "wf-chain-plus", "＋");
+    plus.type = "button";
+    plus.title = !info.linear ? "当前流程有分支，请在高级模式编辑"
+      : terminal ? "这是终端节点，后面不能再插入" : "在这里插入节点";
+    plus.setAttribute("aria-label", "插入节点");
+    plus.disabled = !canEdit || !info.linear || terminal;
+    plus.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openChainPicker(index, plus);
+    });
+    link.append(plus, make("span", "wf-chain-line"));
+    track.append(link);
+  }
+
+  function renderChainEditor() {
+    const track = $("#workflowChainTrack");
+    if (!track || !state.graph) return;
+    const info = chainSequenceInfo();
+    track.replaceChildren();
+    track.append(chainEndpoint("start", "视频帧", info.entry ? "摄像头画面入口" : "保存时自动补齐入口"));
+    appendChainLink(track, 0, info);
+    info.sequence.forEach((item, index) => {
+      track.append(chainNodeCard(item, index, info));
+      appendChainLink(track, index + 1, info);
+    });
+    track.append(chainEndpoint("end", "结束", "流程执行完成"));
+    $("#chainEmpty").hidden = info.sequence.length > 0;
+    $("#chainSummary").textContent = info.sequence.length
+      ? `${info.sequence.length} 个业务节点 · ${info.linear ? "线性执行链" : "包含分支，链式模式只读"}`
+      : "从视频帧开始搭建一条业务链";
+    const notice = $("#chainNotice");
+    if (!info.linear) {
+      notice.hidden = false;
+      notice.textContent = "当前流程包含分支或并行入口。链式模式保留只读展示；要改分支请在顶部打开「高级模式」。";
+    } else if (!info.entry) {
+      notice.hidden = false;
+      notice.textContent = "还没有视频帧入口。点击 ＋ 插入节点时会自动补齐「视频帧」。";
+    } else {
+      notice.hidden = true;
+      notice.textContent = "";
+    }
+    if (state.inspectorError?.node) {
+      const card = track.querySelector(`[data-node-id="${CSS.escape(state.inspectorError.node)}"]`);
+      card?.classList.add("is-invalid");
+    }
+  }
+
+  function scrollChainNode(id) {
+    const card = $("#workflowChainTrack")?.querySelector(`[data-node-id="${CSS.escape(id)}"]`);
+    card?.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+  }
+
+  function selectChainNode(id) {
+    state.selected = id;
+    state.edgeSelected = null;
+    state.inspectorError = null;
+    renderChainEditor();
+    selectFlowNode(id);
+    renderInspector();
+    scrollChainNode(id);
+  }
+
+  function renderChainNodePicker() {
+    const root = $("#chainNodePickerList");
+    if (!root) return;
+    const query = ($("#chainNodeSearch")?.value || "").trim().toLowerCase();
+    root.replaceChildren();
+    const items = chainPalette().filter((item) =>
+      !query || `${item.label} ${item.description} ${item.ports} ${item.key} ${item.type}`
+        .toLowerCase().includes(query));
+    for (const item of items) {
+      const button = make("button", "wf-chain-picker-node");
+      button.type = "button";
+      button.dataset.tone = item.tone;
+      const icon = make("span", "wf-chain-picker-icon");
+      icon.innerHTML = nodeIconSvg(item.icon);
+      const copy = make("span", "wf-chain-picker-copy");
+      copy.append(make("strong", "", item.label), make("small", "", item.description));
+      copy.append(make("span", "wf-chain-picker-ports", item.ports));
+      button.append(icon, copy, make("span", "wf-chain-picker-add", "＋"));
+      button.addEventListener("click", () => insertChainNode(item.key));
+      root.append(button);
+    }
+    if (!items.length) {
+      root.append(make("p", "wf-chain-picker-empty", "没有匹配的节点"));
+    }
+  }
+
+  function openChainPicker(index, anchor) {
+    if (!canEdit) return toast("需要管理员权限才能编辑流程", true);
+    state.chainInsertIndex = index;
+    const panel = $("#chainNodePicker");
+    panel.hidden = false;
+    $("#chainNodeSearch").value = "";
+    renderChainNodePicker();
+    const rect = anchor.getBoundingClientRect();
+    const width = Math.min(392, window.innerWidth - 24);
+    panel.style.width = `${width}px`;
+    panel.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, rect.left + rect.width / 2 - width / 2))}px`;
+    const height = Math.min(panel.offsetHeight || 520, window.innerHeight - 32);
+    const below = rect.bottom + 10;
+    panel.style.top = `${below + height <= window.innerHeight - 12
+      ? below : Math.max(12, rect.top - height - 10)}px`;
+    requestAnimationFrame(() => $("#chainNodeSearch")?.focus({ preventScroll: true }));
+  }
+
+  function closeChainPicker() {
+    $("#chainNodePicker").hidden = true;
+    state.chainInsertIndex = null;
+  }
+
+  function pushUndo() {
+    if (!state.graph) return;
+    state.undoStack.push({
+      graph: cloneGraph(state.graph),
+      selected: state.selected,
+      edgeSelected: state.edgeSelected ? structuredClone(state.edgeSelected) : null,
+    });
+    if (state.undoStack.length > 40) state.undoStack.shift();
+  }
+
+  function bestChainPort(source, target, preferred = null) {
+    if (!source || !target) return null;
+    const definition = state.bootstrap?.nodes?.[source.type];
+    const ports = Object.keys(definition?.outputs || {});
+    if (!ports.length) return null;
+    if (preferred && ports.includes(preferred) && targetAccepts(source, preferred, target)) return preferred;
+    return ports.find((port) => targetAccepts(source, port, target)) || ports[0];
+  }
+
+  function addChainEdge(source, target, preferred = null) {
+    if (!source || !target || source.id === target.id) return;
+    if (state.graph.edges.some((edge) => edge.source === source.id && edge.target === target.id)) return;
+    const port = bestChainPort(source, target, preferred);
+    if (!port) return;
+    state.graph.edges.push({ source: source.id, output: port, target: target.id });
+  }
+
+  function ensureChainEntry() {
+    const info = chainSequenceInfo();
+    if (info.entry) return info.entry;
+    const entry = { id: uniqueNodeId("frame"), type: "frame", x: 40, y: 80, config: defaultConfig("frame") };
+    state.graph.nodes.unshift(entry);
+    return entry;
+  }
+
+  function insertChainNode(key) {
+    if (!canEdit) return;
+    const visual = chainPaletteEntry(key);
+    if (!visual) return toast("未知节点类型", true);
+    const info = chainSequenceInfo();
+    if (!info.linear) return toast("当前流程有分支，请先打开高级模式整理后再切回链式模式", true);
+    const index = state.chainInsertIndex;
+    if (index === null) return;
+    const previousId = index === 0 ? info.entry?.id : info.sequence[index - 1]?.id;
+    const nextId = info.sequence[index]?.id;
+    if (info.sequence.length && index >= info.sequence.length) {
+      const last = info.sequence[info.sequence.length - 1];
+      const lastDefinition = state.bootstrap?.nodes?.[last?.type];
+      if (!Object.keys(lastDefinition?.outputs || {}).length) {
+        closeChainPicker();
+        return toast("终端节点后面不能继续插入；请在终端节点之前插入，或在高级模式调整", true);
+      }
+    }
+    pushUndo();
+    const entry = ensureChainEntry();
+    const previous = previousId
+      ? state.graph.nodes.find((item) => item.id === previousId) : entry;
+    const next = nextId ? state.graph.nodes.find((item) => item.id === nextId) : null;
+    const engineType = visual.key === "output" && next?.type === "notify" ? "alarm" : visual.type;
+    const previousX = Number(previous?.x || 0);
+    const previousY = Number(previous?.y || 0);
+    const item = {
+      id: uniqueNodeId(engineType),
+      type: engineType,
+      chain_key: visual.key,
+      x: previous ? previousX + 280 : 40,
+      y: previousY,
+      config: defaultConfig(engineType),
+    };
+    if (visual.key === "zone_rule" && engineType === "intrusion") {
+      Object.assign(item.config, { region: item.config.region || "region", labels: item.config.labels || [],
+        scope: item.config.scope || "region", grace: item.config.grace ?? 2 });
+    } else if (visual.key === "output") {
+      if (engineType === "alarm") {
+        Object.assign(item.config, { kind: item.config.kind || "business_event",
+          title: item.config.title || "业务事件", severity: item.config.severity || "warning",
+          require_review: item.config.require_review === true });
+      } else if (engineType === "record") {
+        Object.assign(item.config, { kind: item.config.kind || "business_event",
+          title: item.config.title || "业务事件", status: item.config.status || "observed",
+          evidence: item.config.evidence !== false });
+      }
+    }
+    state.graph.nodes.push(item);
+    if (previous && next) {
+      state.graph.edges = state.graph.edges.filter((edge) =>
+        !(edge.source === previous.id && edge.target === next.id));
+    }
+    addChainEdge(previous, item);
+    addChainEdge(item, next);
+    state.selected = item.id;
+    state.edgeSelected = null;
+    state.inspectorError = null;
+    closeChainPicker();
+    renderEditor();
+    requestAnimationFrame(() => scrollChainNode(item.id));
+    toast(`已插入「${visual.label}」`);
+  }
+
+  function moveChainNode(id, delta) {
+    if (!canEdit) return;
+    const info = chainSequenceInfo();
+    if (!info.linear) return toast("当前流程有分支，请打开高级模式调整", true);
+    const chain = [info.entry, ...info.sequence].filter(Boolean);
+    const index = chain.findIndex((item) => item.id === id);
+    const targetIndex = index + delta;
+    if (index < 0 || targetIndex < 0 || targetIndex >= chain.length) return;
+    if (chain[index].type === "frame" || chain[targetIndex].type === "frame") {
+      return toast("视频帧入口固定在链首", true);
+    }
+    pushUndo();
+    const preferred = new Map(state.graph.edges
+      .filter((edge) => chain.some((item) => item.id === edge.source)
+        && chain.some((item) => item.id === edge.target))
+      .map((edge) => [edge.source, edge.output]));
+    const ids = new Set(chain.map((item) => item.id));
+    state.graph.edges = state.graph.edges.filter((edge) => !(ids.has(edge.source) && ids.has(edge.target)));
+    [chain[index], chain[targetIndex]] = [chain[targetIndex], chain[index]];
+    for (let position = 1; position < chain.length; position += 1) {
+      addChainEdge(chain[position - 1], chain[position], preferred.get(chain[position - 1].id));
+    }
+    state.selected = id;
+    state.edgeSelected = null;
+    renderEditor();
+    requestAnimationFrame(() => scrollChainNode(id));
+  }
+
   function refreshTriggerBadges() {
     for (const node of $$("#workflowCanvas .drawflow-node")) {
       const item = state.graph?.nodes.find((entry) => entry.id === flowBusinessId(node.id));
@@ -1448,6 +1956,17 @@
   function updateNodeText(card, item) {
     if (!card) return;
     const definition = state.bootstrap.nodes[item.type];
+    if (card.classList.contains("wf-chain-node")) {
+      const display = chainDisplay(item);
+      const title = card.querySelector(".wf-chain-node-title");
+      const body = card.querySelector(".wf-chain-node-desc");
+      if (title) {
+        title.textContent = display.title;
+        title.title = display.title;
+      }
+      if (body) body.textContent = display.description || "配置这个节点的业务参数。";
+      return;
+    }
     const title = card.querySelector(".workflow-node-title");
     if (title) {
       title.textContent = nodeTitle(item, definition);
@@ -1593,6 +2112,10 @@
 
   function revealNode(item) {
     if (!flow) return;
+    if (state.chainMode) {
+      scrollChainNode(item.id);
+      return;
+    }
     const rect = canvas.getBoundingClientRect();
     const width = 220 * flow.zoom;
     const height = 180 * flow.zoom;
@@ -1630,6 +2153,7 @@
     decoratePorts();
     if (state.selected) selectFlowNode(state.selected);
     renderInspector();
+    renderChainEditor();
     updateTriggerSummary();
     $("#deleteNode").disabled = !canEdit || (!state.selected && !state.edgeSelected);
     $("#zoomValue").textContent = `${Math.round(flow.zoom * 100)}%`;
@@ -1638,6 +2162,32 @@
     if (state.debug?.open) {
       renderDebugGeometryTools();
       requestAnimationFrame(drawDebugBoxes);
+    }
+  }
+
+  function setChainMode(advanced, focus = true) {
+    state.chainMode = !advanced;
+    const shell = $(".workflow-editor-shell");
+    shell?.classList.toggle("is-chain-mode", state.chainMode);
+    shell?.classList.toggle("is-advanced-mode", advanced);
+    const chainPanel = $("#workflowChain");
+    if (chainPanel) chainPanel.hidden = advanced;
+    if (canvas) canvas.hidden = state.chainMode;
+    $("#advancedMode").checked = advanced;
+    $("#togglePalette").hidden = state.chainMode;
+    $("#workflowChain").setAttribute("aria-hidden", String(advanced));
+    if (state.chainMode) {
+      setPaletteHidden(true, false);
+      closeChainPicker();
+      clearConnectionFeedback();
+      renderEditor();
+      if (focus && state.selected) requestAnimationFrame(() => scrollChainNode(state.selected));
+    } else {
+      renderEditor();
+      requestAnimationFrame(() => {
+        if (!canvas.offsetParent) return;
+        fitCanvas(.85);
+      });
     }
   }
 
@@ -2121,22 +2671,41 @@
       } else root.textContent = "选择节点编辑参数。";
       return;
     }
-    const definition = state.bootstrap.nodes[item.type];
+    const baseDefinition = state.bootstrap.nodes[item.type];
+    const visual = chainPaletteEntry(chainVisualKey(item));
+    const definition = {
+      ...baseDefinition,
+      label: visual?.label || baseDefinition.label,
+      description: visual?.description || baseDefinition.description,
+    };
     const flowId = nodeIdMap.get(item.id);
     const card = flowId && canvas.querySelector(`[id="node-${flowId}"] .workflow-node-card`);
     $("#inspectorTitle").textContent = definition.label;
     const idInput = fieldControl("节点标识", "text", item.id, null, false);
     idInput.input.readOnly = true;
     root.append(idInput.wrapper);
-    if (definition.description || definition.detail) {
+    if (definition.description) {
+      const description = document.createElement("p");
+      description.className = "workflow-inspector-description";
+      description.textContent = definition.description;
+      root.append(description);
+    }
+    if (state.inspectorError?.node === item.id) {
+      const error = document.createElement("div");
+      error.className = "workflow-inspector-error";
+      error.setAttribute("role", "alert");
+      error.textContent = state.inspectorError.message;
+      root.append(error);
+    }
+    if (baseDefinition.description || baseDefinition.detail) {
       const help = document.createElement("details");
       help.className = "workflow-node-help";
-      help.open = true;
+      help.open = !state.chainMode;
       const summary = document.createElement("summary");
       summary.textContent = "节点说明";
       const body = document.createElement("p");
       body.className = "workflow-node-help-detail";
-      body.textContent = [definition.description, definition.detail].filter(Boolean).join("\n\n");
+      body.textContent = [baseDefinition.description, baseDefinition.detail].filter(Boolean).join("\n\n");
       help.append(summary, body);
       root.append(help);
     }
@@ -2181,7 +2750,14 @@
     const upstreamPaths = debugPathsFor(item.id);
     const basicWrappers = [];
     const advancedWrappers = [];
-    for (const [key, spec] of Object.entries(definition.fields)) {
+    const chainFieldKeys = state.chainMode ? chainFieldLayout(item) : null;
+    const fieldEntries = Object.entries(definition.fields).sort((left, right) => {
+      if (!chainFieldKeys) return 0;
+      const leftIndex = chainFieldKeys.indexOf(left[0]);
+      const rightIndex = chainFieldKeys.indexOf(right[0]);
+      return (leftIndex < 0 ? 99 : leftIndex) - (rightIndex < 0 ? 99 : rightIndex);
+    });
+    for (const [key, spec] of fieldEntries) {
       if (key === "input_map" || key === "metadata") continue;
       if (item.type === "vlm" && (key === "scenes" || key === "fields_out")) continue;
       if (item.type === "interval" && ((item.config.mode || "interval") === "daily"
@@ -2220,7 +2796,10 @@
         });
         wrapper.append(picker);
       }
-      wrapper.append(control);
+      const inlineError = document.createElement("p");
+      inlineError.className = "workflow-field-inline-error";
+      inlineError.hidden = true;
+      wrapper.append(control, inlineError);
       if (spec.kind === "path" && upstreamPaths.length) {
         const listId = `workflow-paths-${item.id}-${key}`;
         control.setAttribute("list", listId);
@@ -2294,7 +2873,8 @@
         }[item.config.mode || "auto"] || "";
         wrapper.append(modeHint);
       }
-      (spec.advanced ? advancedWrappers : basicWrappers).push(wrapper);
+      const forceAdvanced = Boolean(chainFieldKeys && !chainFieldKeys.includes(key));
+      (spec.advanced || forceAdvanced ? advancedWrappers : basicWrappers).push(wrapper);
       if (control.dataset.controlKind === "yolo-labels") {
         control.setAttribute("aria-labelledby", label.id);
         control.querySelectorAll("input, select, textarea, button").forEach((input) => { input.disabled = !canEdit; });
@@ -2302,9 +2882,17 @@
       const update = (event) => {
         try {
           state.lastDeletion = null;
+          if (state.inspectorError?.node === item.id) {
+            state.inspectorError = null;
+            root.querySelector(".workflow-inspector-error")?.remove();
+            nodeCardFor(item.id)?.classList.remove("is-invalid");
+          }
           item.config[key] = parseControl(control, spec.kind);
           const validityControl = control.dataset.controlKind === "yolo-labels" ? control.querySelector("input") : control;
           validityControl?.setCustomValidity("");
+          inlineError.hidden = true;
+          inlineError.textContent = "";
+          wrapper.classList.remove("has-error");
           updateNodeText(card, item);
           if (item.type === "vlm" && key === "prompt") refreshVlmPreview(item);
           if (key === "model" && (item.type === "detect" || item.type === "detect_async")) renderInspector();
@@ -2313,6 +2901,9 @@
         } catch (error) {
           const validityControl = control.dataset.controlKind === "yolo-labels" ? control.querySelector("input") : control;
           validityControl?.setCustomValidity(error.message);
+          wrapper.classList.add("has-error");
+          inlineError.textContent = error.message;
+          inlineError.hidden = false;
           if (event.type === "change") toast(`${spec.label}：${error.message}`, true);
         }
       };
@@ -2323,14 +2914,16 @@
       }
     }
     for (const wrapper of basicWrappers) root.append(wrapper);
-    if (advancedWrappers.length) {
+    if (advancedWrappers.length || state.chainMode) {
       const details = document.createElement("details");
       details.className = "workflow-field-advanced";
       const summary = document.createElement("summary");
       summary.textContent = `高级参数 · ${advancedWrappers.length}`;
       const note = document.createElement("p");
       note.className = "workflow-hint";
-      note.textContent = "默认值已适配大多数场景，不确定时保持默认即可。";
+      note.textContent = advancedWrappers.length
+        ? "默认值已适配大多数场景，不确定时保持默认即可。"
+        : "当前节点没有额外高级参数，默认值已适配大多数场景。";
       details.append(summary, note, ...advancedWrappers);
       root.append(details);
     }
@@ -2648,6 +3241,27 @@
 
   function debugTraceState(id) {
     return (state.debug.trace || []).find((item) => item.node === id) || null;
+  }
+
+  function debugTraceSummary(value) {
+    if (!value || typeof value !== "object") return "无数据";
+    const ports = Object.entries(value).filter(([, packets]) => Array.isArray(packets) && packets.length);
+    if (!ports.length) return "无数据";
+    const packet = ports[0][1][0];
+    const count = ports.reduce((sum, [, packets]) => sum + packets.length, 0);
+    let detail = "";
+    if (packet?.vision?.summary) detail = packet.vision.summary;
+    else if (packet?.fact?.kind) detail = `${packet.fact.kind} · ${packet.fact.region || packet.fact.label || ""}`;
+    else if (Array.isArray(packet?.objects)) detail = `${packet.objects.length} 个目标`;
+    else if (packet?.event?.title) detail = packet.event.title;
+    else if (packet?.data?.fact?.kind) detail = packet.data.fact.kind;
+    else if (packet && typeof packet === "object") {
+      const key = Object.keys(packet).find((name) => !["input_map", "metadata"].includes(name));
+      if (key) {
+        try { detail = `${key}=${previewValue(packet[key])}`; } catch (_) {}
+      }
+    }
+    return `${count} 条${detail ? ` · ${detail}` : ""}`;
   }
 
   function debugTraceReason(traceState) {
@@ -3017,6 +3631,9 @@
   }
 
   function nodeCardFor(id) {
+    if (state.chainMode) {
+      return $("#workflowChainTrack")?.querySelector(`[data-node-id="${CSS.escape(id)}"]`) || null;
+    }
     const flowId = nodeIdMap.get(id);
     return flowId && canvas.querySelector(`[id="node-${flowId}"] .workflow-node-card`);
   }
@@ -3260,13 +3877,23 @@
     return control.value;
   }
 
-  function deleteSelected() {
+  async function deleteSelected() {
     if (!canEdit) return;
     if (!state.edgeSelected && !state.selected) return;
     const label = state.edgeSelected ? "连线" : "节点";
+    const item = state.selected ? state.graph.nodes.find((value) => value.id === state.selected) : null;
     const name = state.edgeSelected ? ""
-      : `「${state.bootstrap.nodes[state.graph.nodes.find((item) => item.id === state.selected)?.type]?.label || state.selected}」`;
-    state.lastDeletion = { graph: cloneGraph(state.graph) };
+      : `「${chainDisplay(item).title || state.bootstrap.nodes[item?.type]?.label || state.selected}」`;
+    if (state.chainMode && item?.type === "frame") {
+      return toast("视频帧是固定入口，请在高级模式编辑", true);
+    }
+    if (!state.edgeSelected && !(await askConfirm(
+      `确定删除节点${name}？\n\n删除后可以用 Ctrl/Cmd+Z 撤销。`))) return;
+    pushUndo();
+    const info = chainSequenceInfo();
+    const position = item ? info.sequence.findIndex((value) => value.id === item.id) : -1;
+    const previous = position > 0 ? info.sequence[position - 1] : info.entry;
+    const next = position >= 0 ? info.sequence[position + 1] : null;
     if (state.edgeSelected) {
       state.graph.edges = state.graph.edges.filter((item) => item !== state.edgeSelected);
       state.edgeSelected = null;
@@ -3275,19 +3902,31 @@
       state.graph.nodes = state.graph.nodes.filter((item) => item.id !== removed);
       state.graph.edges = state.graph.edges.filter((edge) => edge.source !== removed && edge.target !== removed);
       state.selected = null;
+      if (state.chainMode && info.linear && previous && next && previous.id !== removed && next.id !== removed) {
+        addChainEdge(previous, next);
+      }
     }
+    state.inspectorError = null;
     renderEditor();
     toast(`已删除${label}${name}，可撤销`, false, { label: "撤销", onClick: undoDeletion });
   }
 
   function undoDeletion() {
-    if (!state.lastDeletion) return toast("没有可撤销的删除", true);
-    state.graph = state.lastDeletion.graph;
+    const snapshot = state.undoStack.pop();
+    if (!snapshot && !state.lastDeletion) return toast("没有可撤销的操作", true);
+    if (snapshot) {
+      state.graph = snapshot.graph;
+      state.selected = snapshot.selected;
+      state.edgeSelected = snapshot.edgeSelected;
+    } else {
+      state.graph = state.lastDeletion.graph;
+      state.selected = null;
+      state.edgeSelected = null;
+    }
     state.lastDeletion = null;
-    state.selected = null;
-    state.edgeSelected = null;
+    state.inspectorError = null;
     renderEditor();
-    toast("已撤销删除");
+    toast("已撤销上一步操作");
   }
 
   function validateNodeFields() {
@@ -3326,6 +3965,100 @@
     updateGuide();
     markSaved();
     return saved;
+  }
+
+  function openSaveAsDialog() {
+    if (!canEdit) return toast("需要管理员权限才能编辑", true);
+    const dialog = $("#chainSaveAsDialog");
+    dialog.hidden = false;
+    const input = $("#chainSaveAsName");
+    input.value = `${$("#workflowName").value.trim() || "新流程"} 副本`;
+    input.focus({ preventScroll: true });
+    input.select();
+  }
+
+  function closeSaveAsDialog() {
+    $("#chainSaveAsDialog").hidden = true;
+  }
+
+  async function saveAsDraft() {
+    if (!canEdit) return toast("需要管理员权限才能编辑", true);
+    validateNodeFields();
+    const name = $("#chainSaveAsName").value.trim();
+    if (!name) throw new Error("请填写新任务名称");
+    const saved = await request("", {}, {
+      action: "save",
+      id: null,
+      revision: 0,
+      name,
+      description: "",
+      graph: cloneGraph(state.graph),
+    });
+    closeSaveAsDialog();
+    await refreshBootstrap();
+    const fresh = state.bootstrap.workflows.find((item) => item.id === saved.id);
+    if (!fresh) throw new Error("副本已保存，但列表刷新失败，请刷新页面");
+    loadWorkflow(fresh);
+    toast(`已另存为「${fresh.name}」`);
+  }
+
+  function exportWorkflowJson() {
+    const name = ($("#workflowName").value.trim() || "workflow").replace(/[\\/:*?"<>|]+/g, "-");
+    const documentData = {
+      name: $("#workflowName").value.trim(),
+      exported_at: new Date().toISOString(),
+      graph: cloneGraph(state.graph),
+    };
+    const blob = new Blob([JSON.stringify(documentData, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `${name}.workflow.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    toast("已导出流程 JSON");
+  }
+
+  function focusValidationError(error) {
+    if (!error?.node) return;
+    const item = state.graph.nodes.find((node) => node.id === error.node);
+    if (!item) return;
+    state.selected = item.id;
+    state.edgeSelected = null;
+    state.inspectorError = { node: item.id, message: error.message || "节点校验失败" };
+    renderEditor();
+    selectFlowNode(item.id);
+    renderInspector();
+    if (state.chainMode) requestAnimationFrame(() => scrollChainNode(item.id));
+    else requestAnimationFrame(() => revealNode(item));
+  }
+
+  async function validateWorkflow() {
+    validateNodeFields();
+    setMessage("正在校验…");
+    const response = await fetch("/workflow/api", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+      body: JSON.stringify({ action: "validate_graph", graph: state.graph }),
+    });
+    const payload = await response.json().catch(() => ({ ok: false, error: `HTTP ${response.status}` }));
+    const errors = payload.errors || payload.data?.errors || [];
+    const warnings = payload.warnings || payload.data?.warnings || [];
+    state.validation = { errors, warnings };
+    if (errors.length) {
+      const first = errors[0];
+      focusValidationError(first);
+      setMessage("校验未通过");
+      toast(first.message || "流程校验未通过", true);
+      return { ok: false, errors, warnings };
+    }
+    state.inspectorError = null;
+    renderEditor();
+    setMessage("校验通过 · 尚未保存");
+    toast(warnings.length ? `校验通过，有 ${warnings.length} 条提示` : "校验通过，可以保存或发布");
+    return { ok: true, errors: [], warnings };
   }
 
   async function publishWorkflow() {
@@ -6008,6 +6741,26 @@
     });
     $("#paletteSearch").addEventListener("input", renderPalette);
     $("#autoLayout").addEventListener("click", autoLayout);
+    $("#advancedMode").addEventListener("change", (event) => setChainMode(event.currentTarget.checked));
+    $("#chainValidate").addEventListener("click", () => validateWorkflow().catch((error) => toast(error.message, true)));
+    $("#chainExport").addEventListener("click", exportWorkflowJson);
+    $("#chainSaveAs").addEventListener("click", openSaveAsDialog);
+    $("#chainSaveAsClose").addEventListener("click", closeSaveAsDialog);
+    $("#chainSaveAsCancel").addEventListener("click", closeSaveAsDialog);
+    $("#chainSaveAsDialog").addEventListener("click", (event) => {
+      if (event.target === $("#chainSaveAsDialog")) closeSaveAsDialog();
+    });
+    $("#chainSaveAsForm").addEventListener("submit", (event) => {
+      event.preventDefault();
+      saveAsDraft().catch((error) => toast(error.message, true));
+    });
+    $("#chainNodePickerClose").addEventListener("click", closeChainPicker);
+    $("#chainNodeSearch").addEventListener("input", renderChainNodePicker);
+    document.addEventListener("pointerdown", (event) => {
+      const picker = $("#chainNodePicker");
+      if (picker && !picker.hidden && !event.target.closest("#chainNodePicker")
+          && !event.target.closest(".wf-chain-plus")) closeChainPicker();
+    });
     $("#editorMore").addEventListener("click", (event) => {
       event.stopPropagation();
       const menu = $("#editorMoreMenu");
@@ -6157,17 +6910,29 @@
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes(event.target.tagName) || event.target.isContentEditable;
       const modifier = event.ctrlKey || event.metaKey;
       if (modifier && event.key.toLowerCase() === "z" && !typing) {
-        if (!state.lastDeletion) return;
+        if (!state.undoStack.length && !state.lastDeletion) return;
         event.preventDefault();
         event.stopPropagation();
         undoDeletion();
+        return;
+      }
+      if (event.key === "Escape" && !$("#chainNodePicker")?.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeChainPicker();
+        return;
+      }
+      if (event.key === "Escape" && !$("#chainSaveAsDialog")?.hidden) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSaveAsDialog();
         return;
       }
       if (!typing && (event.key === "Delete" || event.key === "Backspace") &&
           (state.selected || state.edgeSelected)) {
         event.preventDefault();
         event.stopPropagation();
-        deleteSelected();
+        deleteSelected().catch((error) => toast(error.message, true));
       }
     }, true);
     $("#rollbackWorkflow").addEventListener("click", async () => {
@@ -6204,7 +6969,7 @@
         catch (error) { toast(error.message, true); }
       });
     });
-    $("#deleteNode").addEventListener("click", deleteSelected);
+    $("#deleteNode").addEventListener("click", () => deleteSelected().catch((error) => toast(error.message, true)));
     $("#triggerSummary").addEventListener("click", () => setTriggerPopover($("#triggerPopover").hidden));
     $("#triggerPopoverClose").addEventListener("click", () => setTriggerPopover(false));
     $("#addTimerTrigger").addEventListener("click", () => {
@@ -6639,7 +7404,13 @@
         return;
       }
       if (event.key === "Escape") {
-        if ($(".workflow-editor-shell").classList.contains("is-focus")) toggleFocus();
+        if (!$("#chainNodePicker")?.hidden) closeChainPicker();
+        else if (!$("#chainSaveAsDialog")?.hidden) closeSaveAsDialog();
+        else if (flow?.connection) {
+          flow.connectionCancel();
+          clearConnectionFeedback();
+          renderEditor();
+        } else if ($(".workflow-editor-shell").classList.contains("is-focus")) toggleFocus();
         else if ($("#workflowInspector").classList.contains("is-open")) closeInspector();
         else if (!$("#editorMoreMenu").hidden) { $("#editorMoreMenu").hidden = true; $("#editorMore").setAttribute("aria-expanded", "false"); }
         return;
@@ -7401,6 +8172,8 @@
       const match = String(error.message).match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*·/);
       if (match && state.graph.nodes.some((item) => item.id === match[1])) {
         state.selected = match[1];
+        state.inspectorError = { node: match[1], message: error.message };
+        renderEditor();
         selectFlowNode(match[1]);
         renderInspector();
       }
@@ -7474,7 +8247,11 @@
       const outputs = Object.values(stateItem.outputs || {}).reduce((sum, count) => sum + count, 0);
       meta.textContent = `${stateItem.state === "error" ? "异常" : stateItem.state === "skipped" ? "跳过" : "成功"}`
         + ` · 入 ${stateItem.input} · 出 ${outputs} · ${stateItem.ms} ms`;
-      body.append(title, meta);
+      const summary = document.createElement("small");
+      summary.className = "workflow-debug-step-summary";
+      summary.textContent = `${debugTraceSummary(stateItem.inputs)} → ${debugTraceSummary(stateItem.detail)}`;
+      summary.title = `${pretty(stateItem.inputs || {})}\n\n${pretty(stateItem.detail || {})}`;
+      body.append(title, meta, summary);
       const reason = debugTraceReason(stateItem);
       if (reason) {
         const note = document.createElement("small");
@@ -7686,6 +8463,14 @@
       element.classList.add(item.state === "error" ? "is-debug-error"
         : item.state === "skipped" ? "is-debug-skipped" : "is-debug-ok");
       if (item.node === state.debug.selected) element.classList.add("is-debug-current");
+    }
+    for (const element of $$("#workflowChainTrack .wf-chain-node")) {
+      element.classList.remove("is-debug-ok", "is-debug-error", "is-debug-skipped", "is-debug-current");
+      const trace = state.debug.trace.find((entry) => entry.node === element.dataset.nodeId);
+      if (!trace) continue;
+      element.classList.add(trace.state === "error" ? "is-debug-error"
+        : trace.state === "skipped" ? "is-debug-skipped" : "is-debug-ok");
+      if (trace.node === state.debug.selected) element.classList.add("is-debug-current");
     }
   }
 
@@ -8566,6 +9351,7 @@
     if (!initFlowEditor()) throw new Error("画布组件未加载");
     restorePalettePreference();
     bindEvents();
+    setChainMode(false);
     const requested = initialWorkflowId
       ? state.bootstrap.workflows.find((item) => item.id === initialWorkflowId) : null;
     if (initialWorkflowId && !requested) {

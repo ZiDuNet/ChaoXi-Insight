@@ -32,6 +32,8 @@ except ImportError:
 AUTH_WHITELIST_PREFIXES = (
     '/login',
     '/logout',
+    '/gtw/cwai/login/',
+    '/gtw/adm/login/doLogin',
     '/inner/',
     '/nvr/openSnap',
     # 报警证据图供钉钉/企业微信客户端直接抓取，链接本身带 HMAC 签名和

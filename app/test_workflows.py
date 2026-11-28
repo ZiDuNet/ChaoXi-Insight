@@ -425,7 +425,7 @@ class WorkflowEditorHttpTests(DatabaseTestCase):
         error = payload["errors"][0]
         self.assertEqual(set(error), {"node", "message"})
         self.assertEqual(error["node"], "area")
-        self.assertIn("目标检测 YOLO", error["message"])
+        self.assertIn("目标检测", error["message"])
         self.assertIn("区域入侵", error["message"])
 
     def test_validate_graph_api_accepts_post_and_requires_login(self):
@@ -795,15 +795,17 @@ class WorkflowGraphTests(TestCase):
             with self.subTest(template=item["key"]):
                 compile_graph(item["graph"], strict=False)
 
-    def test_area_template_throttles_repeat_alarms(self):
+    def test_area_template_uses_v2_business_contract(self):
         template = next(item for item in templates() if item["key"] == "area")
         nodes = {node["type"]: node for node in template["graph"]["nodes"]}
-        self.assertIn("cooldown", nodes)
-        self.assertEqual(nodes["cooldown"]["config"]["seconds"], 300)
-        self.assertEqual(nodes["cooldown"]["config"]["scope"], "binding")
-        alarm_feeders = [edge["source"] for edge in template["graph"]["edges"]
-                         if edge["target"] == nodes["alarm"]["id"]]
-        self.assertEqual(alarm_feeders, [nodes["cooldown"]["id"]])
+        self.assertEqual(nodes["zone_rule"]["config"]["rule"], "intrusion")
+        self.assertTrue(nodes["output"]["config"]["alarm"])
+        self.assertTrue(nodes["output"]["config"]["notify"])
+        compiled = compile_graph(template["graph"], strict=False)
+        types = {item["type"] for item in compiled.nodes.values()}
+        self.assertTrue({"intrusion", "vlm", "record", "alarm", "notify"} <= types)
+        self.assertNotIn("zone_rule", types)
+        self.assertNotIn("output", types)
 
     def test_confidence_review_template_separates_auto_alarm_from_review(self):
         template = next(item for item in templates() if item["key"] == "confidence_review")
@@ -874,7 +876,7 @@ class WorkflowGraphTests(TestCase):
 
         from app.workflows.adapter import Adapter
         from app.workflows.engine import Evaluator
-        from app.workflows.graph import NODES
+        from app.workflows.graph import COMPILE_ONLY_NODES, NODES
 
         handled = set()
         for function in (Evaluator._run, Evaluator._run_node, Adapter.execute, Adapter._dry_run):
@@ -883,7 +885,7 @@ class WorkflowGraphTests(TestCase):
                 if isinstance(item, ast.Constant) and isinstance(item.value, str):
                     handled.add(item.value)
         handled |= {name for name in NODES if callable(getattr(Adapter, name, None))}
-        self.assertEqual(sorted(set(NODES) - handled), [])
+        self.assertEqual(sorted(set(NODES) - handled - COMPILE_ONLY_NODES), [])
 
     def test_every_preset_template_compiles(self):
         # Presets are resource-agnostic drafts (model/connector ids are filled
@@ -892,7 +894,8 @@ class WorkflowGraphTests(TestCase):
             with self.subTest(template=item["key"]):
                 compiled = compile_graph(item["graph"], strict=False)
                 self.assertEqual(compiled.graph["schema"], 1)
-                self.assertEqual(len(compiled.order), len(item["graph"]["nodes"]))
+                self.assertGreaterEqual(len(compiled.order), len(item["graph"]["nodes"]))
+                self.assertEqual(len(compiled.order), len(compiled.nodes))
 
     def test_business_templates_pass_strict_compilation(self):
         from app.workflows.service import publish_problems
@@ -917,7 +920,7 @@ class WorkflowGraphTests(TestCase):
             compile_graph(value)
         message = str(caught.exception)
         self.assertEqual(caught.exception.node, "area")
-        for fragment in ("detector", "目标检测 YOLO", "out", "objects", "目标框",
+        for fragment in ("detector", "目标检测", "out", "objects", "目标框",
                          "area", "区域入侵", "presence", "区域在场", "可改接"):
             self.assertIn(fragment, message)
 
@@ -984,7 +987,7 @@ class WorkflowGraphTests(TestCase):
                 [("camera", "frame", {}), ("detector", "detect", {"labels": ["person"]}),
                  ("record", "record", {"kind": "x", "title": "x"})],
                 [("camera", "out", "detector"), ("detector", "out", "record")]),
-             ("目标检测 YOLO", "未选择检测模型")),
+             ("目标检测", "未选择检测模型")),
             ("missing_terminal", graph(
                 [("camera", "frame", {}), ("motion", "motion", {})],
                 [("camera", "out", "motion")]),
@@ -1790,6 +1793,179 @@ class WorkflowGraphTests(TestCase):
         compiled = compile_graph(value)
         self.assertTrue(compiled.groups[0]["id"].startswith("g_"))
         self.assertLessEqual(len(compiled.groups[0]["id"]), 26)
+
+
+class WorkflowV2NodeContractTests(TestCase):
+    DETECT = {"model": 1, "labels": ["person"]}
+
+    def test_palette_exposes_only_the_nine_business_nodes(self):
+        from app.workflows.graph import NODES, PALETTE_NODES
+
+        expected = {"motion", "detect", "zone_rule", "vlm", "condition",
+                    "lookup", "knowledge", "count", "output"}
+        self.assertEqual(set(PALETTE_NODES), expected)
+        self.assertEqual({name for name, spec in NODES.items() if spec["palette"]}, expected)
+        for old in ("intrusion", "zone_density", "zone_dwell", "zone_absence", "line_crossing",
+                    "detect_async", "object_gate", "appear", "track", "crop", "presence",
+                    "area", "line", "direction", "dwell", "density", "absence", "frame",
+                    "observe", "interval", "merge", "scene", "record", "review", "alarm",
+                    "notify", "sample", "filter", "cooldown", "count_gate"):
+            with self.subTest(node=old):
+                self.assertFalse(NODES[old]["palette"])
+
+    def test_detect_expands_tracking_crop_and_size_filter(self):
+        value = graph(
+            [("camera", "frame", {}),
+             ("person", "detect", dict(self.DETECT)),
+             ("smoke", "detect", {"model": 1, "labels": ["smoking"], "scope": "upstream",
+                                  "track": True, "min_size": 20}),
+             ("sink", "record", {"kind": "smoke", "title": "抽烟"})],
+            [("camera", "out", "person"), ("person", "out", "smoke"), ("smoke", "out", "sink")])
+        compiled = compile_graph(value)
+        types = {ident: item["type"] for ident, item in compiled.nodes.items()}
+        self.assertEqual(types["smoke"], "detect")
+        self.assertEqual(types["smoke__crop"], "crop")
+        self.assertEqual(types["smoke__filter"], "filter")
+        self.assertEqual(types["smoke__track"], "track")
+        self.assertEqual(compiled.nodes["smoke__filter"]["config"]["min_size"], 20)
+        self.assertEqual(compiled.nodes["smoke__filter"]["config"]["labels"], ["smoking"])
+        self.assertNotIn("track", compiled.nodes["smoke"]["config"])
+        self.assertNotIn("scope", compiled.nodes["smoke"]["config"])
+        edges = {(edge["source"], edge["output"], edge["target"]) for edge in compiled.graph["edges"]}
+        self.assertIn(("person", "out", "smoke__crop"), edges)
+        self.assertIn(("smoke__crop", "out", "smoke"), edges)
+        self.assertIn(("smoke", "out", "smoke__filter"), edges)
+        self.assertIn(("smoke__filter", "out", "smoke__track"), edges)
+        self.assertIn(("smoke__track", "out", "sink"), edges)
+
+    def test_detect_without_new_switches_keeps_legacy_shape(self):
+        value = graph(
+            [("camera", "frame", {}), ("detector", "detect", dict(self.DETECT)),
+             ("sink", "record", {"kind": "x", "title": "x"})],
+            [("camera", "out", "detector"), ("detector", "out", "sink")])
+        compiled = compile_graph(value)
+        self.assertEqual(set(compiled.nodes), {"camera", "detector", "sink"})
+        self.assertEqual(compiled.nodes["detector"]["type"], "detect")
+
+    def test_zone_rule_rewrites_every_rule_and_maps_parameters(self):
+        expected = {
+            "intrusion": "intrusion",
+            "line_crossing": "line_crossing",
+            "dwell": "dwell",
+            "density": "density",
+            "absence": "absence",
+            "count_gate": "count_gate",
+        }
+        for rule, target in expected.items():
+            with self.subTest(rule=rule):
+                value = graph(
+                    [("camera", "frame", {}), ("detector", "detect", dict(self.DETECT)),
+                     ("rule", "zone_rule", {
+                         "rule": rule, "region": "zone", "line": "line", "labels": ["person"],
+                         "direction": "forward", "count": 3, "seconds": 7, "sensitivity": 0.4,
+                         "missed": 5, "grace": 4, "scope": "track", "once": True}),
+                     ("sink", "record", {"kind": "x", "title": "x"})],
+                    [("camera", "out", "detector"), ("detector", "out", "rule"),
+                     ("rule", "out", "sink")])
+                compiled = compile_graph(value)
+                config = compiled.nodes["rule"]["config"]
+                self.assertEqual(compiled.nodes["rule"]["type"], target)
+                self.assertNotIn("rule", config)
+                if target == "intrusion":
+                    self.assertEqual((config["region"], config["scope"], config["grace"],
+                                      config["iou"], config["missed"]),
+                                     ("zone", "track", 4, 0.4, 5))
+                elif target == "line_crossing":
+                    self.assertEqual((config["line"], config["region"], config["direction"],
+                                      config["once"], config["iou"], config["missed"]),
+                                     ("line", "zone", "forward", True, 0.4, 5))
+                elif target == "density":
+                    self.assertEqual(config["count"], 3)
+                    self.assertEqual(compiled.nodes["rule__presence"]["config"]["region"], "zone")
+                    self.assertEqual(compiled.nodes["rule__track"]["config"]["iou"], 0.4)
+                elif target in {"dwell", "absence"}:
+                    self.assertEqual(config["seconds"], 7)
+                    self.assertEqual(compiled.nodes["rule__presence"]["config"]["region"], "zone")
+                    self.assertEqual(compiled.nodes["rule__track"]["config"]["missed"], 5)
+                else:
+                    self.assertEqual(config, {"input_map": {}})
+
+    def test_zone_rule_reuses_upstream_tracks_instead_of_adding_a_tracker(self):
+        value = graph(
+            [("camera", "frame", {}),
+             ("detector", "detect", {**self.DETECT, "track": True}),
+             ("rule", "zone_rule", {"rule": "dwell", "region": "zone", "labels": ["person"],
+                                    "seconds": 5}),
+             ("sink", "record", {"kind": "stay", "title": "停留"})],
+            [("camera", "out", "detector"), ("detector", "out", "rule"),
+             ("rule", "out", "sink")])
+        compiled = compile_graph(value)
+        self.assertIn("detector__track", compiled.nodes)
+        self.assertIn("rule__presence", compiled.nodes)
+        self.assertNotIn("rule__track", compiled.nodes)
+        edges = {(edge["source"], edge["output"], edge["target"]) for edge in compiled.graph["edges"]}
+        self.assertIn(("detector__track", "out", "rule__presence"), edges)
+        self.assertIn(("rule__presence", "out", "rule"), edges)
+
+    def test_output_expands_the_fixed_action_chain_once(self):
+        value = graph(
+            [("camera", "frame", {}),
+             ("output", "output", {"record": True, "alarm": True, "notify": True,
+                                   "review": True, "sample": True, "dataset": 1,
+                                   "kind": "entered_zone", "title": "区域入侵"})],
+            [("camera", "out", "output")])
+        compiled = compile_graph(value)
+        order = [compiled.nodes[ident]["type"] for ident in compiled.order]
+        self.assertEqual(order[1:], ["record", "alarm", "notify", "review", "sample"])
+        edges = {(edge["source"], edge["output"], edge["target"]) for edge in compiled.graph["edges"]}
+        self.assertIn(("camera", "out", "output__record"), edges)
+        self.assertIn(("output__record", "out", "output__alarm"), edges)
+        self.assertIn(("output__alarm", "out", "output__notify"), edges)
+        self.assertIn(("output__alarm", "out", "output__review"), edges)
+        self.assertIn(("output__review", "out", "output__sample"), edges)
+        self.assertEqual(compiled.nodes["output__record"]["config"]["kind"], "entered_zone")
+        self.assertEqual(compiled.nodes["output__alarm"]["config"]["title"], "区域入侵")
+        self.assertEqual(compiled.nodes["output__notify"]["config"]["policy"], "confirmed")
+        self.assertEqual(compiled.nodes["output__sample"]["config"]["dataset"], 1)
+        # 展开结果已经全部是旧节点，再次编译不会重复插入动作节点。
+        self.assertEqual(compile_graph(compiled.graph).graph, compiled.graph)
+
+    def test_output_rejects_notify_without_alarm(self):
+        value = graph([("camera", "frame", {}),
+                       ("output", "output", {"notify": True, "record": True})],
+                      [("camera", "out", "output")])
+        with self.assertRaises(GraphError) as caught:
+            compile_graph(value)
+        self.assertEqual(caught.exception.node, "output")
+        self.assertIn("生成告警", str(caught.exception))
+
+    def test_legacy_saved_flow_still_compiles(self):
+        value = graph(
+            [("camera", "frame", {}),
+             ("detector", "detect", dict(self.DETECT)),
+             ("rule", "intrusion", {"region": "region"}),
+             ("alarm", "alarm", {"kind": "entered_zone", "title": "区域入侵"}),
+             ("notify", "notify", {})],
+            [("camera", "out", "detector"), ("detector", "out", "rule"),
+             ("rule", "out", "alarm"), ("alarm", "out", "notify")])
+        compiled = compile_graph(value)
+        self.assertEqual(set(compiled.nodes), {"camera", "detector", "rule", "alarm", "notify"})
+        self.assertEqual(compiled.nodes["rule"]["type"], "intrusion")
+
+    def test_v2_business_templates_compile_after_resource_defaults(self):
+        for key in ("area", "people_count", "smoking"):
+            value = json.loads(json.dumps(next(item for item in templates() if item["key"] == key)["graph"]))
+            for node in value["nodes"]:
+                if node["type"] == "detect":
+                    node["config"]["model"] = 2
+                elif node["type"] == "vlm":
+                    node["config"]["model"] = 1
+            with self.subTest(template=key):
+                compiled = compile_graph(value)
+                types = {item["type"] for item in compiled.nodes.values()}
+                self.assertNotIn("zone_rule", types)
+                self.assertNotIn("output", types)
+                self.assertTrue({"detect", "record"} <= types)
 
 
 class WorkflowContinuousFrameTests(TestCase):

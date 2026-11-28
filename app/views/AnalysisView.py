@@ -130,29 +130,10 @@ def _annotated_alarm_evidence(alarm):
              .select_related("binding", "asset").order_by("-occurred_at", "-id").first())
     if event is None or event.asset_id is None:
         return None
-    from app.workflows.annotation import annotated_event_bytes, evidence_cache_path
+    from app.workflows.annotation import annotated_event_bytes
 
-    try:
-        cache = evidence_cache_path(event.asset_id)
-    except (TypeError, ValueError, OSError):
-        return None
-    if cache.is_file():
-        try:
-            data = cache.read_bytes()
-            if data:
-                return data
-        except OSError:
-            pass
     payload = annotated_event_bytes(event.asset, event)
-    if not payload:
-        return None
-    try:
-        from app.workflows.resources import atomic_file
-
-        atomic_file(cache, lambda handle: handle.write(payload))
-    except OSError:
-        pass
-    return payload
+    return payload or None
 
 
 def _delete_alarm_snapshot(obj):

@@ -100,7 +100,9 @@ def purge_expired(now=None):
                 path.unlink()
             from app.workflows.annotation import evidence_cache_path
 
-            evidence_cache_path(asset.id).unlink(missing_ok=True)
+            cache = evidence_cache_path(asset.id)
+            cache.unlink(missing_ok=True)
+            cache.with_name(cache.name + ".sig").unlink(missing_ok=True)
         except (OSError, ValueError):
             pass
         asset.delete()
@@ -120,7 +122,9 @@ def purge_expired(now=None):
                     path.unlink()
                 from app.workflows.annotation import evidence_cache_path
 
-                evidence_cache_path(asset.id).unlink(missing_ok=True)
+                cache = evidence_cache_path(asset.id)
+                cache.unlink(missing_ok=True)
+                cache.with_name(cache.name + ".sig").unlink(missing_ok=True)
             except (OSError, ValueError):
                 pass
             asset.delete()

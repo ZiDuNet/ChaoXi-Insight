@@ -1,478 +1,601 @@
 {% extends "app/base.html" %}
 {% load static %}
-{% block title %}业务流程{% endblock %}
-{% block page_title %}业务流程{% endblock %}
+{% block title %}场景任务{% endblock %}
+{% block page_title %}场景任务{% endblock %}
 {% block nav_workflow_editor %}active{% endblock %}
-{% block extra_head %}<link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-2">{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'lib/css/workflows.css' %}?v=20261129-2">
+<style>
+.wf-task-page{--task-blue:#175cd3;--task-line:#e4e7ec;padding:20px 24px 36px;background:#f7f9fc}
+.wf-task-page .task-hero{display:flex;align-items:flex-start;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:18px}
+.task-kicker{display:inline-flex;align-items:center;gap:6px;margin-bottom:7px;color:#667085;font-size:12px}
+.task-kicker::before{content:"";width:16px;height:2px;border-radius:2px;background:#f79009}
+.task-hero h2{margin:0 0 6px;color:#101828;font-size:26px;letter-spacing:-.02em}
+.task-hero p{max-width:720px;margin:0;color:#667085;font-size:13px;line-height:1.6}
+.task-new{display:inline-flex;align-items:center;gap:8px;min-height:40px!important;padding:8px 16px!important;border:1px solid #175cd3!important;border-radius:7px!important;background:#175cd3!important;color:#fff!important;font-size:13px!important;font-weight:600;box-shadow:0 2px 6px #175cd326;cursor:pointer}
+.task-new:hover{background:#1248a8!important}
+.task-summary{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.task-summary span{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:4px 12px;border:1px solid var(--task-line);border-radius:20px;background:#fff;color:#475467;font-size:12px}
+.task-summary b{color:#101828;font-size:13px}
+.task-card{overflow:hidden;border:1px solid var(--task-line);border-radius:10px;background:#fff;box-shadow:0 1px 2px #1018280a}
+.task-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:13px 16px;border-bottom:1px solid var(--task-line);background:#fcfdff}
+.task-search{position:relative;flex:0 0 260px;max-width:100%}
+.task-search span{position:absolute;left:11px;top:50%;transform:translateY(-50%);color:#98a2b3;font-size:15px}
+.task-search input{width:100%;min-height:36px;padding:7px 10px 7px 31px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;font-size:13px}
+.task-toolbar select{min-height:36px;min-width:142px;padding:6px 10px;border:1px solid #d0d5dd;border-radius:6px;background:#fff;color:#344054;font-size:13px}
+.task-bulk{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto;padding:5px 10px;border:1px solid #fedf89;border-radius:7px;background:#fffcf5;color:#93370d;font-size:12px}
+.task-bulk[hidden]{display:none}
+.task-bulk button{min-height:30px!important;padding:3px 10px!important;border:1px solid #fdb022!important;border-radius:5px!important;background:#fff!important;color:#93370d!important;font-size:12px!important;cursor:pointer}
+.task-bulk button.is-danger{border-color:#fda29b!important;color:#b42318!important}
+.task-table-wrap{overflow:auto}
+.task-table{width:100%;border-collapse:collapse;font-size:13px}
+.task-table th{padding:11px 14px;border-bottom:1px solid var(--task-line);background:#f8fafc;color:#667085;font-size:12px;font-weight:600;text-align:left;white-space:nowrap}
+.task-table td{padding:13px 14px;border-bottom:1px solid #f2f4f7;color:#344054;vertical-align:middle}
+.task-table tbody tr{transition:background .12s}
+.task-table tbody tr:hover{background:#fafcff}
+.task-table tbody tr.is-selected{background:#fffcf5}
+.task-table tbody tr:last-child td{border-bottom:0}
+.task-check{display:flex;align-items:center;justify-content:center;width:18px;height:18px}
+.task-check input{width:16px;height:16px;margin:0;cursor:pointer;accent-color:#175cd3}
+.task-name{display:grid;gap:3px;min-width:190px}
+.task-name a{color:#101828;font-size:13.5px;font-weight:600;text-decoration:none}
+.task-name a:hover{color:#175cd3;text-decoration:underline}
+.task-name p{margin:0;color:#667085;font-size:11.5px;line-height:1.45;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:420px}
+.task-num{color:#101828;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.task-num small{margin-left:3px;color:#98a2b3;font-size:11px;font-weight:400}
+.task-status{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:12px;font-size:11.5px;font-weight:600;white-space:nowrap}
+.task-status::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.task-status.is-running{background:#ecfdf3;color:#067647}
+.task-status.is-paused{background:#f2f4f7;color:#475467}
+.task-status.is-draft{background:#fffaeb;color:#b54708}
+.task-status.is-unbound{background:#eff8ff;color:#175cd3}
+.task-status.is-attention{background:#fef3f2;color:#b42318}
+.task-time{color:#667085;font-size:12px;white-space:nowrap}
+.task-ops{display:flex;align-items:center;gap:4px;flex-wrap:nowrap}
+.task-ops a,.task-ops button{display:inline-flex;align-items:center;min-height:30px;padding:3px 9px;border:1px solid transparent;border-radius:5px;background:transparent;color:#475467;font-size:12px;text-decoration:none;white-space:nowrap;cursor:pointer}
+.task-ops a{color:#175cd3;font-weight:600}
+.task-ops a:hover,.task-ops button:hover{border-color:#d0d5dd;background:#f8fafc}
+.task-ops button.is-danger{color:#b42318}
+.task-ops button:disabled{opacity:.45;cursor:not-allowed}
+.task-empty{display:flex;flex-direction:column;align-items:center;gap:7px;padding:66px 24px;text-align:center}
+.task-empty[hidden]{display:none}
+.task-empty-icon{display:grid;place-items:center;width:56px;height:56px;margin-bottom:6px;border-radius:16px;background:#eff8ff;color:#175cd3}
+.task-empty-icon svg{width:28px;height:28px}
+.task-empty strong{color:#1d2939;font-size:16px}
+.task-empty p{max-width:520px;margin:0;color:#667085;font-size:13px;line-height:1.7}
+.task-empty button{margin-top:10px}
+.task-empty-guide{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:4px;color:#475467;font-size:12px}
+.task-empty-guide span{padding:4px 10px;border:1px solid #e4e7ec;border-radius:16px;background:#fff}
+.task-empty-guide i{color:#98a2b3;font-style:normal}
+.task-loading{padding:56px 20px;color:#667085;font-size:13px;text-align:center}
+.task-loading[hidden]{display:none}
+.task-modal-overlay{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.52)}
+.task-modal-overlay[hidden]{display:none}
+.task-modal{width:min(720px,96vw);max-height:90vh;display:flex;flex-direction:column;overflow:hidden;border-radius:11px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.38)}
+.task-modal-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:17px 20px;border-bottom:1px solid var(--task-line)}
+.task-modal-head h3{margin:0;color:#101828;font-size:17px}
+.task-modal-head p{margin:4px 0 0;color:#667085;font-size:12px}
+.task-modal-head button{width:30px;height:30px;padding:0;border:0;background:transparent;color:#667085;font-size:21px;line-height:1;cursor:pointer}
+.task-modal-body{flex:1;min-height:0;overflow:auto;padding:18px 20px}
+.task-field{display:grid;gap:6px;margin-bottom:18px;color:#475467;font-size:13px}
+.task-field input{min-height:40px;padding:8px 11px;border:1px solid #cbd5e1;border-radius:6px;font-size:13px}
+.task-field small{color:#98a2b3;font-size:11px}
+.task-template-title{display:flex;align-items:baseline;justify-content:space-between;gap:10px;margin-bottom:9px;color:#344054;font-size:13px;font-weight:600}
+.task-template-title span{color:#98a2b3;font-size:11px;font-weight:400}
+.task-templates{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.task-template{display:grid;gap:4px;min-height:96px;padding:12px;border:1px solid #e4e7ec;border-radius:8px;background:#fff;text-align:left;cursor:pointer}
+.task-template:hover{border-color:#84adff;background:#f8fbff}
+.task-template.is-selected{border-color:#175cd3;background:#eff8ff;box-shadow:0 0 0 2px #1570ef1f}
+.task-template strong{display:flex;align-items:center;gap:7px;color:#101828;font-size:13px}
+.task-template strong::before{content:"";width:15px;height:15px;border:1.5px solid #cbd5e1;border-radius:50%;background:#fff}
+.task-template.is-selected strong::before{border:5px solid #175cd3;background:#fff}
+.task-template span{color:#667085;font-size:11.5px;line-height:1.5}
+.task-modal-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:13px 20px;border-top:1px solid var(--task-line);background:#f8fafc}
+.task-hint{color:#b42318;font-size:12px}
+.task-modal-actions{display:flex;gap:8px}
+.task-modal-actions button{min-height:36px;padding:6px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#344054;font-size:13px;cursor:pointer}
+.task-modal-actions button.is-primary{border-color:#175cd3;background:#175cd3;color:#fff;font-weight:600}
+.task-modal-actions button:disabled{opacity:.55;cursor:not-allowed}
+.task-confirm{width:min(430px,94vw);padding:22px 22px 18px;border-radius:11px;background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.38)}
+.task-confirm h3{margin:0 0 8px;color:#101828;font-size:17px}
+.task-confirm p{margin:0;color:#667085;font-size:13px;line-height:1.65;white-space:pre-line}
+.task-confirm-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:20px}
+.task-confirm-actions button{min-height:36px;padding:6px 14px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#344054;font-size:13px;cursor:pointer}
+.task-confirm-actions button.is-danger{border-color:#b42318;background:#b42318;color:#fff;font-weight:600}
+.task-toast{position:fixed;right:24px;bottom:22px;z-index:1400;max-width:380px;padding:11px 15px;border:1px solid #98a2b3;border-radius:6px;background:#fff;color:#344054;box-shadow:0 8px 24px rgba(16,24,40,.16);font-size:13px}
+.task-toast[hidden]{display:none}
+@media(max-width:900px){
+  .wf-task-page{padding:14px}
+  .task-search{flex:1 1 100%}
+  .task-toolbar select{flex:1}
+  .task-bulk{margin-left:0}
+  .task-templates{grid-template-columns:1fr}
+}
+</style>
+{% endblock %}
 {% block content %}
-<main class="workflow-app wf-overview" id="wfListApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}">
-  <div class="wf-overview-head">
+<main class="workflow-app wf-task-page" id="taskListApp" data-can-edit="{{ workflow_can_edit|yesno:'true,false' }}">
+  <header class="task-hero">
     <div>
-      <h2>概述</h2>
-      <p>管理你的所有 AI 监控流程、布控和事件；发布后到「AI 布控」绑定摄像头并绘制区域。</p>
+      <div class="task-kicker">AI 监控</div>
+      <h2>场景任务</h2>
+      <p>把目标检测、区域规则和大模型判断串成一条任务。发布后到「视频接入」选择摄像头并绘制区域，任务即可开始运行。</p>
     </div>
-    <button id="wfCreate" type="button" class="wf-cta">新建业务流程 <span>▾</span></button>
+    <button id="taskCreate" type="button" class="task-new" aria-label="新建业务流程">＋ 新建任务</button>
+  </header>
+
+  <div class="task-summary" id="taskSummary" hidden>
+    <span>全部任务 <b id="sumAll">0</b></span>
+    <span>运行中 <b id="sumRunning">0</b></span>
+    <span>已停用 <b id="sumPaused">0</b></span>
+    <span>未发布 <b id="sumDraft">0</b></span>
   </div>
 
-  <div class="wf-stats" id="wfStats">
-    <div class="wf-stat"><span>流程总数</span><strong id="wfStatWorkflows">–</strong></div>
-    <div class="wf-stat"><span>已发布</span><strong id="wfStatPublished">–</strong></div>
-    <div class="wf-stat"><span>布控路数</span><strong id="wfStatBindings">–</strong></div>
-    <div class="wf-stat"><span>今日事件</span><strong id="wfStatToday">–</strong></div>
-    <div class="wf-stat"><span>近 7 日事件</span><strong id="wfStatWeek">–</strong></div>
-  </div>
-
-  <div class="wf-list-toolbar">
-    <div class="wf-search"><span>⌕</span><input id="wfSearch" type="search" placeholder="搜索流程…" aria-label="搜索流程"></div>
-    <select id="wfSort" aria-label="排序">
-      <option value="updated">按上次更新时间排序</option>
-      <option value="name">按名称排序</option>
-      <option value="status">按发布状态排序</option>
-    </select>
-    <div class="wf-filter-wrap">
-      <button type="button" class="wf-filter" id="wfFilter" title="筛选已发布/草稿" aria-label="筛选" aria-expanded="false">筛选 ▾</button>
-      <div class="wf-filter-menu" id="wfFilterMenu" hidden>
-        <button type="button" data-filter="" class="is-selected">全部状态</button>
-        <button type="button" data-filter="published">已发布</button>
-        <button type="button" data-filter="draft">草稿</button>
-        <button type="button" data-filter="archived">已归档</button>
+  <section class="task-card">
+    <div class="task-toolbar">
+      <div class="task-search">
+        <span>⌕</span>
+        <input id="taskSearch" type="search" placeholder="搜索任务名称" aria-label="搜索任务名称">
+      </div>
+      <select id="taskStatusFilter" aria-label="按状态筛选">
+        <option value="">全部状态</option>
+        <option value="running">运行中</option>
+        <option value="paused">已停用</option>
+        <option value="draft">未发布</option>
+        <option value="unbound">未绑定</option>
+        <option value="attention">配置异常</option>
+      </select>
+      <div id="taskBulk" class="task-bulk" hidden>
+        <span id="taskBulkCount">已选 0 个任务</span>
+        <button id="taskBulkDelete" type="button" class="is-danger">批量删除</button>
+        <button id="taskBulkClear" type="button">取消选择</button>
       </div>
     </div>
-  </div>
-
-  <div id="wfBulk" class="wf-bulk" hidden>
-    <label class="wf-bulk-check"><input type="checkbox" id="wfSelectAll"> 全选</label>
-    <span id="wfBulkCount">已选 0 项</span>
-    <button type="button" id="wfBulkArchive" class="wf-ghost is-danger">批量归档</button>
-    <button type="button" id="wfBulkClear" class="wf-ghost">取消选择</button>
-  </div>
-
-  <div id="wfList" class="wf-rows"></div>
-  <div id="wfEmpty" class="wf-list-empty" hidden>
-    <strong id="wfEmptyTitle">还没有业务流程</strong>
-    <p id="wfEmptyText">从「新建业务流程」开始，选一个模板就能进入画布。</p>
-    <button id="wfEmptyCreate" type="button" class="wf-cta">创建第一个业务流程</button>
-  </div>
+    <div class="task-table-wrap">
+      <table class="task-table">
+        <thead>
+          <tr>
+            <th style="width:42px"><label class="task-check"><input id="taskSelectAll" type="checkbox" aria-label="全选任务"></label></th>
+            <th>任务名称</th>
+            <th style="width:82px">节点数</th>
+            <th style="width:128px">绑定摄像头数</th>
+            <th style="width:104px">状态</th>
+            <th style="width:156px">更新时间</th>
+            <th style="width:258px">操作</th>
+          </tr>
+        </thead>
+        <tbody id="taskRows"></tbody>
+      </table>
+    </div>
+    <div id="taskLoading" class="task-loading">正在读取场景任务…</div>
+    <div id="taskEmpty" class="task-empty" hidden>
+      <div class="task-empty-icon">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><path d="M10 6.5h5.5A2.5 2.5 0 0 1 18 9v5"/><path d="M6.5 10v5A2.5 2.5 0 0 0 9 17.5h5"/></svg>
+      </div>
+      <strong id="taskEmptyTitle">还没有场景任务</strong>
+      <p id="taskEmptyText">新建任务后先选模板，再编排节点，最后绑定摄像头。完成后即可在事件中心查看识别结果。</p>
+      <div class="task-empty-guide">
+        <span>新建任务</span><i>→</i><span>选择模板</span><i>→</i><span>编排</span><i>→</i><span>绑定摄像头</span>
+      </div>
+      <button id="taskEmptyCreate" type="button" class="task-new">新建第一个任务</button>
+    </div>
+  </section>
 </main>
 
-<div id="wfCreateModal" class="workflow-modal-overlay" hidden>
-  <div class="workflow-modal" role="dialog" aria-modal="true" aria-labelledby="wfCreateTitle">
-    <header class="workflow-modal-head">
-      <div><h3 id="wfCreateTitle">新建业务流程</h3><p>先选一个起始模板，进入画布后可以任意改节点。</p></div>
-      <button id="wfCreateClose" type="button" aria-label="关闭">×</button>
+<div id="taskCreateModal" class="task-modal-overlay" hidden>
+  <div class="task-modal" role="dialog" aria-modal="true" aria-labelledby="taskCreateTitle">
+    <header class="task-modal-head">
+      <div>
+        <h3 id="taskCreateTitle">新建场景任务</h3>
+        <p>先给任务起个名字，再选一个常用模板。进入编排后可继续增删节点。</p>
+      </div>
+      <button id="taskCreateClose" type="button" aria-label="关闭">×</button>
     </header>
-    <div class="workflow-modal-body">
-      <label class="workflow-modal-field">流程名称<input id="wfCreateName" maxlength="120" value="新流程"></label>
-      <div class="workflow-modal-subtitle">起始模板</div>
-      <div id="wfCreateTemplates" class="wf-template-grid"></div>
+    <div class="task-modal-body">
+      <label class="task-field">任务名称
+        <input id="taskCreateName" maxlength="120" value="新任务" autocomplete="off">
+        <small>建议使用摄像头所在区域或要识别的业务，例如“一号门区域入侵”。</small>
+      </label>
+      <div class="task-template-title">选择模板 <span>模板只是起点，进入编排后都可以修改</span></div>
+      <div id="taskTemplates" class="task-templates"></div>
     </div>
-    <footer class="workflow-modal-foot">
-      <span id="wfCreateHint" class="workflow-hint"></span>
-      <div class="workflow-modal-actions">
-        <button id="wfCreateCancel" type="button">取消</button>
-        <button id="wfCreateSubmit" type="button" class="wf-cta">创建并进入画布</button>
+    <footer class="task-modal-foot">
+      <span id="taskCreateHint" class="task-hint"></span>
+      <div class="task-modal-actions">
+        <button id="taskCreateCancel" type="button">取消</button>
+        <button id="taskCreateSubmit" type="button" class="is-primary">创建并编排</button>
       </div>
     </footer>
   </div>
 </div>
 
-<div id="wfListToast" class="workflow-toast" role="status" hidden></div>
+<div id="taskConfirmModal" class="task-modal-overlay" hidden>
+  <div class="task-confirm" role="dialog" aria-modal="true" aria-labelledby="taskConfirmTitle">
+    <h3 id="taskConfirmTitle">删除场景任务</h3>
+    <p id="taskConfirmText"></p>
+    <div class="task-confirm-actions">
+      <button id="taskConfirmCancel" type="button">取消</button>
+      <button id="taskConfirmOk" type="button" class="is-danger">确认删除</button>
+    </div>
+  </div>
+</div>
+
+<div id="taskToast" class="task-toast" role="status" hidden></div>
+
 <script>
 (function () {
   "use strict";
-  var app = document.getElementById("wfListApp");
+  var app = document.getElementById("taskListApp");
   var canEdit = app.dataset.canEdit === "true";
   var csrf = document.querySelector('meta[name="csrf-token"]')?.content || "";
   var items = [];
-  var templates = [];
-  var selectedTemplate = "blank";
-  var autoCreateName = "";
-  var statusFilter = "";
-  var archivedView = false;
-  var filterLabel = "";
+  var templates = {};
   var selected = new Set();
   var visibleItems = [];
+  var selectedTemplate = "blank";
+  var autoName = "";
+  var confirmAction = null;
+  var TEMPLATE_ORDER = [
+    {key: "blank", label: "空白流程", hint: "从零开始，只带视频输入节点。"},
+    {key: "area", label: "区域入侵", hint: "检测目标进入划定区域后产生告警。"},
+    {key: "people_entries", label: "人员计数", hint: "检测人员并统计通过警戒线的人数。"},
+    {key: "office_smoking", label: "抽烟识别", hint: "检测人员后交给大模型判断是否吸烟。"}
+  ];
 
-  function esc(value) {
+  function escapeHtml(value) {
     return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
       return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[ch];
     });
   }
   function toast(message, error) {
-    var el = document.getElementById("wfListToast");
+    var el = document.getElementById("taskToast");
     el.textContent = message;
     el.hidden = false;
-    el.style.borderColor = error ? "#d92d20" : "#98a2b3";
+    el.style.borderColor = error ? "#fda29b" : "#98a2b3";
+    el.style.color = error ? "#b42318" : "#344054";
     clearTimeout(toast.timer);
     toast.timer = setTimeout(function () { el.hidden = true; }, 4200);
-  }
-  function relative(value) {
-    if (!value) return "未知";
-    var date = new Date(value);
-    if (isNaN(date.getTime())) return "未知";
-    var diff = Math.max(0, Date.now() - date.getTime());
-    var minutes = Math.floor(diff / 60000);
-    if (minutes < 1) return "刚刚";
-    if (minutes < 60) return minutes + " 分钟前";
-    var hours = Math.floor(minutes / 60);
-    if (hours < 24) return hours + " 小时前";
-    var days = Math.floor(hours / 24);
-    if (days < 30) return days + " 天前";
-    return date.toLocaleDateString();
   }
   function readResponse(response) {
     return response.text().then(function (text) {
       if (response.redirected) return {ok: false, error: "登录状态已失效，请重新登录"};
-      if (!text) return {ok: false, error: "服务未返回数据（HTTP " + response.status + "）"};
+      if (!text) return {ok: false, error: "服务未返回数据（" + response.status + "）"};
       try { return JSON.parse(text); }
       catch (_) {
         return {ok: false, error: response.status >= 500
-          ? "服务异常（HTTP " + response.status + "），请稍后重试"
-          : "请求失败（HTTP " + response.status + "）"};
+          ? "服务异常（" + response.status + "），请稍后重试"
+          : "请求失败（" + response.status + "）"};
       }
     });
   }
-  function request(action, body) {
-    if (body === undefined) {
-      return fetch("/workflow/api?action=" + action, {credentials: "same-origin"}).then(readResponse);
-    }
+  function getList() {
+    return fetch("/workflow/api?action=workflows", {credentials: "same-origin"}).then(readResponse);
+  }
+  function getOverview() {
+    return fetch("/workflow/api?action=overview", {credentials: "same-origin"}).then(readResponse);
+  }
+  function post(body) {
     return fetch("/workflow/api", {
       method: "POST", credentials: "same-origin",
       headers: {"Content-Type": "application/json", "X-CSRFToken": csrf},
       body: JSON.stringify(body)
     }).then(readResponse);
   }
-  function uniqueWorkflowName(base) {
+  function formatTime(value) {
+    if (!value) return "—";
+    var date = new Date(value);
+    if (isNaN(date.getTime())) return "—";
+    return date.toLocaleString("zh-CN", {
+      year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", hour12: false
+    }).replace(/\//g, "-");
+  }
+  function uniqueName(base) {
     var used = new Set(items.map(function (item) { return item.name; }));
     if (!used.has(base)) return base;
-    var suffix = 2;
-    while (used.has(base + " " + suffix)) suffix += 1;
-    return base + " " + suffix;
+    var index = 2;
+    while (used.has(base + " " + index)) index += 1;
+    return base + " " + index;
   }
-  function fileTemplate(item) {
-    var problems = Array.isArray(item.problems) ? item.problems : [];
-    var left = '<div class="wf-row-main">'
-      + '<div class="wf-row-top"><h3>' + esc(item.name) + '</h3>'
-      + '<span class="wf-pill ' + (item.version_number ? "is-published" : "is-draft") + '">'
-      + (item.version_number ? "已发布 v" + item.version_number : "草稿") + '</span>'
-      + (item.trigger_label ? '<span class="wf-pill is-trigger" title="' + esc(item.trigger_detail || "")
-        + '">' + esc(item.trigger_label) + '</span>' : '')
-      + (problems.length ? '<span class="wf-pill wf-pill-warning" title="' + esc(problems.join("；"))
-        + '">配置异常 ' + problems.length + '</span>' : '') + '</div>'
-      + '<div class="wf-row-meta">' + (item.description ? esc(item.description) + ' · ' : '')
-      + '修改于 ' + esc(relative(item.updated))
-      + (item.trigger_detail && item.trigger_kind !== "video" ? ' · ' + esc(item.trigger_detail) : '') + '</div>'
-      + (item.summary ? '<div class="wf-row-summary">' + esc(item.summary) + '</div>' : '')
-      + (problems.length ? '<div class="wf-row-problem">' + esc(problems[0])
-        + (problems.length > 1 ? ' 等 ' + problems.length + ' 项' : '') + '</div>' : '')
-      + '</div>';
-    var badges = '<div class="wf-row-badges">'
-      + '<span class="wf-mini"><span class="wf-mini-icon">⌘</span>节点 ' + (parseInt(item.nodes, 10) || 0) + '</span>'
-      + '<span class="wf-mini"><span class="wf-mini-icon">◉</span>布控 ' + (parseInt(item.bindings, 10) || 0) + ' 路</span>'
-      + '<button type="button" class="wf-kebab" aria-label="更多操作">⋮</button></div>';
-    var check = '<label class="wf-row-check" title="选择此流程"><input type="checkbox" data-id="'
-      + item.id + '"' + (selected.has(item.id) ? " checked" : "") + ' aria-label="选择 ' + esc(item.name) + '"></label>';
-    return check + left + badges;
+  function statusClass(item) {
+    return ["running", "paused", "draft", "unbound", "attention"].indexOf(item.status) >= 0
+      ? item.status : "unbound";
+  }
+  function normalizeItem(item) {
+    item.cameras = item.cameras == null ? (item.bindings || 0) : item.cameras;
+    item.enabled_bindings = item.enabled_bindings == null ? (item.bindings || 0) : item.enabled_bindings;
+    if (!item.status) {
+      if (!item.version_number) {
+        item.status = "draft";
+        item.status_label = "未发布";
+      } else if (!item.bindings) {
+        item.status = "unbound";
+        item.status_label = "未绑定";
+      } else if (!item.enabled_bindings) {
+        item.status = "paused";
+        item.status_label = "已停用";
+      } else if (Array.isArray(item.problems) && item.problems.length) {
+        item.status = "attention";
+        item.status_label = "配置异常";
+      } else {
+        item.status = "running";
+        item.status_label = "运行中";
+      }
+    }
+    return item;
+  }
+  function rowHtml(item) {
+    var status = statusClass(item);
+    var description = item.description || (item.summary ? "节点：" + item.summary : "尚未编排节点");
+    var canToggle = canEdit && item.bindings > 0 && item.version_number;
+    var toggleLabel = item.enabled_bindings ? "停用" : "启用";
+    var toggleTitle = canToggle ? "" : "请先发布任务并绑定摄像头";
+    return ""
+      + '<tr data-id="' + item.id + '"' + (selected.has(item.id) ? ' class="is-selected"' : "") + '>'
+      + '<td><label class="task-check"><input type="checkbox" data-id="' + item.id + '"'
+        + (selected.has(item.id) ? " checked" : "") + ' aria-label="选择 ' + escapeHtml(item.name) + '"></label></td>'
+      + '<td><div class="task-name"><a href="/workflow/editor?id=' + item.id + '">' + escapeHtml(item.name) + '</a>'
+        + '<p title="' + escapeHtml(description) + '">' + escapeHtml(description) + '</p></div></td>'
+      + '<td><span class="task-num">' + (Number(item.nodes) || 0) + '<small>个</small></span></td>'
+      + '<td><span class="task-num">' + (Number(item.cameras) || 0) + '<small>路</small></span></td>'
+      + '<td><span class="task-status is-' + status + '">' + escapeHtml(item.status_label || "未绑定") + '</span></td>'
+      + '<td><span class="task-time">' + escapeHtml(formatTime(item.updated)) + '</span></td>'
+      + '<td><div class="task-ops">'
+        + '<a href="/workflow/editor?id=' + item.id + '">编排</a>'
+        + '<button type="button" data-action="copy"' + (canEdit ? "" : " disabled") + '>复制</button>'
+        + '<button type="button" data-action="toggle" data-enabled="' + (item.enabled_bindings ? "0" : "1") + '"'
+          + (canToggle ? "" : " disabled") + (toggleTitle ? ' title="' + toggleTitle + '"' : "") + '>'
+          + toggleLabel + '</button>'
+        + '<button type="button" data-action="delete" class="is-danger"' + (canEdit ? "" : " disabled") + '>删除</button>'
+      + '</div></td></tr>';
   }
   function render() {
-    var query = (document.getElementById("wfSearch").value || "").trim().toLowerCase();
-    var sort = document.getElementById("wfSort").value;
-    var visible = items.filter(function (item) {
-      if (!archivedView && statusFilter === "published" && !item.version_number) return false;
-      if (!archivedView && statusFilter === "draft" && item.version_number) return false;
-      return !query || (item.name + " " + (item.description || "")).toLowerCase().indexOf(query) >= 0;
+    var query = (document.getElementById("taskSearch").value || "").trim().toLowerCase();
+    var filter = document.getElementById("taskStatusFilter").value;
+    visibleItems = items.filter(function (item) {
+      if (filter && item.status !== filter) return false;
+      if (!query) return true;
+      return (item.name + " " + (item.description || "") + " " + (item.summary || ""))
+        .toLowerCase().indexOf(query) >= 0;
     });
-    visible.sort(function (a, b) {
-      if (sort === "name") return a.name.localeCompare(b.name, "zh");
-      if (sort === "status") return (b.version_number ? 1 : 0) - (a.version_number ? 1 : 0) || a.name.localeCompare(b.name, "zh");
-      return String(b.updated || "").localeCompare(String(a.updated || ""));
-    });
-    var root = document.getElementById("wfList");
-    var empty = document.getElementById("wfEmpty");
-    root.replaceChildren();
-    empty.hidden = visible.length > 0;
-    var hasAny = items.length > 0;
-    document.getElementById("wfEmptyTitle").textContent = hasAny ? "没有匹配的流程" : "还没有业务流程";
-    document.getElementById("wfEmptyText").textContent = archivedView
-      ? (hasAny ? "换个关键词，或清除筛选后再试。" : "归档箱是空的。流程归档后会停用全部布控，但历史事件仍然保留。")
-      : hasAny
-        ? "换个关键词，或清除筛选后再试。"
-        : "从「新建业务流程」开始，选一个模板就能进入画布。";
-    document.getElementById("wfEmptyCreate").hidden = archivedView || hasAny;
-    visibleItems = visible;
-    visible.forEach(function (item) { root.append(row(item)); });
-    renderBulk(visible);
+    var rows = document.getElementById("taskRows");
+    var loading = document.getElementById("taskLoading");
+    var empty = document.getElementById("taskEmpty");
+    loading.hidden = true;
+    rows.innerHTML = visibleItems.map(rowHtml).join("");
+    empty.hidden = visibleItems.length > 0;
+    var noMatch = items.length > 0 && visibleItems.length === 0;
+    document.getElementById("taskEmptyTitle").textContent = noMatch ? "没有匹配的任务" : "还没有场景任务";
+    document.getElementById("taskEmptyText").textContent = noMatch
+      ? "换个关键词或状态再试，也可以清空筛选查看全部任务。"
+      : "新建任务后先选模板，再编排节点，最后绑定摄像头。完成后即可在事件中心查看识别结果。";
+    document.getElementById("taskEmptyCreate").hidden = noMatch || !canEdit;
+    document.querySelector(".task-empty-guide").hidden = noMatch;
+    bindRows();
+    renderSummary();
+    renderBulk();
   }
-
-  function renderBulk(visible) {
-    var bar = document.getElementById("wfBulk");
-    bar.hidden = !canEdit || !selected.size;
-    document.getElementById("wfBulkCount").textContent = "已选 " + selected.size + " 项";
-    document.getElementById("wfBulkArchive").disabled = !selected.size;
-    document.getElementById("wfBulkArchive").textContent = archivedView ? "批量恢复" : "批量归档";
-    var all = visible.length > 0 && visible.every(function (item) { return selected.has(item.id); });
-    document.getElementById("wfSelectAll").checked = all;
-    document.getElementById("wfSelectAll").indeterminate = !all && visible.some(function (item) {
-      return selected.has(item.id);
-    });
-  }
-  function row(item) {
-    var el = document.createElement("article");
-    el.className = "wf-row";
-    el.innerHTML = fileTemplate(item);
-    if (selected.has(item.id)) el.classList.add("is-selected");
-    var checkbox = el.querySelector(".wf-row-check input");
-    checkbox.addEventListener("click", function (event) { event.stopPropagation(); });
-    checkbox.addEventListener("change", function () {
-      if (checkbox.checked) selected.add(item.id); else selected.delete(item.id);
-      el.classList.toggle("is-selected", checkbox.checked);
-      renderBulk(visibleItems);
-    });
-    el.addEventListener("click", function (event) {
-      if (event.target.closest(".wf-kebab") || event.target.closest(".wf-row-menu")
-          || event.target.closest(".wf-row-check")) return;
-      if (archivedView) return;
-      window.location.href = "/workflow/editor?id=" + item.id;
-    });
-    var kebab = el.querySelector(".wf-kebab");
-    var menu = document.createElement("div");
-    menu.className = "wf-row-menu";
-    menu.hidden = true;
-    var open = document.createElement("a");
-    open.href = "/workflow/editor?id=" + item.id;
-    open.textContent = "打开画布";
-    var archive = document.createElement("button");
-    archive.type = "button";
-    archive.textContent = archivedView ? "恢复流程" : "归档";
-    archive.disabled = !canEdit;
-    var events = document.createElement("a");
-    events.href = "/workflow/events";
-    events.textContent = "查看事件";
-    var bindings = document.createElement("a");
-    bindings.href = "/workflow/bindings?id=" + item.id;
-    bindings.textContent = "去布控";
-    var suspend = document.createElement("button");
-    suspend.type = "button";
-    suspend.textContent = "停用全部布控";
-    suspend.disabled = !canEdit || !(parseInt(item.bindings, 10) > 0);
-    if (!suspend.disabled && Array.isArray(item.problems) && item.problems.length) {
-      suspend.title = "当前已发布版本存在配置异常，停用后不再产生无效告警";
-    }
-    if (archivedView) menu.append(events, archive);
-    else menu.append(open, events, bindings, suspend, archive);
-    el.append(menu);
-    kebab.addEventListener("click", function (event) {
-      event.stopPropagation();
-      document.querySelectorAll(".wf-row-menu").forEach(function (node) { if (node !== menu) node.hidden = true; });
-      menu.hidden = !menu.hidden;
-    });
-    archive.addEventListener("click", function (event) {
-      event.stopPropagation();
-      menu.hidden = true;
-      confirmDialog(archivedView
-        ? "恢复「" + item.name + "」？恢复后流程会回到列表，但原来被停用的布控不会自动启用。"
-        : "归档后会停止该流程的所有布控，是否继续？", function () {
-        request("", {action: archivedView ? "restore" : "archive", id: item.id}).then(function (res) {
-          if (!res.ok) throw new Error(res.error || (archivedView ? "恢复失败" : "归档失败"));
-          toast(archivedView ? "已恢复「" + item.name + "」" : "已归档「" + item.name + "」");
-          load();
-        }).catch(function (error) { toast(error.message, true); });
+  function bindRows() {
+    document.querySelectorAll("#taskRows tr").forEach(function (tr) {
+      var item = items.find(function (row) { return String(row.id) === tr.dataset.id; });
+      if (!item) return;
+      var checkbox = tr.querySelector('input[type="checkbox"]');
+      checkbox.addEventListener("change", function () {
+        if (checkbox.checked) selected.add(item.id); else selected.delete(item.id);
+        tr.classList.toggle("is-selected", checkbox.checked);
+        renderBulk();
+      });
+      tr.querySelectorAll("button[data-action]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          var action = button.dataset.action;
+          if (action === "copy") copyTask(item);
+          else if (action === "toggle") toggleTask(item, button.dataset.enabled === "1");
+          else if (action === "delete") deleteTasks([item]);
+        });
       });
     });
-    suspend.addEventListener("click", function (event) {
-      event.stopPropagation();
-      menu.hidden = true;
-      confirmDialog("停用「" + item.name + "」的全部布控？\n\n布控会保留，历史事件和告警不受影响；需要时可逐条重新启用。", function () {
-        request("", {action: "suspend_workflow", id: item.id}).then(function (res) {
-          if (!res.ok) throw new Error(res.error || "停用失败");
-          toast("已停用 " + (res.data?.suspended || 0) + " 条布控");
-          load();
-        }).catch(function (error) { toast(error.message, true); });
-      });
-    });
-    return el;
   }
-  function renderStats(stats) {
-    stats = stats || {};
-    document.getElementById("wfStatWorkflows").textContent = stats.workflows || 0;
-    document.getElementById("wfStatPublished").textContent = stats.published || 0;
-    document.getElementById("wfStatBindings").textContent = stats.bindings || 0;
-    document.getElementById("wfStatToday").textContent = stats.events_today || 0;
-    document.getElementById("wfStatWeek").textContent = stats.events_7d || 0;
+  function renderSummary() {
+    var summary = document.getElementById("taskSummary");
+    summary.hidden = items.length === 0;
+    document.getElementById("sumAll").textContent = items.length;
+    document.getElementById("sumRunning").textContent =
+      items.filter(function (item) { return item.status === "running"; }).length;
+    document.getElementById("sumPaused").textContent =
+      items.filter(function (item) { return item.status === "paused"; }).length;
+    document.getElementById("sumDraft").textContent =
+      items.filter(function (item) { return item.status === "draft"; }).length;
   }
-  function syncFilterButton() {
-    var button = document.getElementById("wfFilter");
-    button.classList.toggle("is-active", Boolean(filterLabel) && filterLabel !== "全部状态");
-    button.textContent = (filterLabel || "筛选") + " ▾";
-    button.setAttribute("aria-label", filterLabel ? "筛选：" + filterLabel : "筛选");
-    button.title = filterLabel ? "当前筛选：" + filterLabel : "筛选已发布 / 草稿 / 已归档";
+  function renderBulk() {
+    var bar = document.getElementById("taskBulk");
+    bar.hidden = !canEdit || selected.size === 0;
+    document.getElementById("taskBulkCount").textContent = "已选 " + selected.size + " 个任务";
+    var all = visibleItems.length > 0 && visibleItems.every(function (item) { return selected.has(item.id); });
+    var selectAll = document.getElementById("taskSelectAll");
+    selectAll.checked = all;
+    selectAll.indeterminate = !all && visibleItems.some(function (item) { return selected.has(item.id); });
   }
-  function openModal() {
-    document.getElementById("wfCreateModal").hidden = false;
-    autoCreateName = uniqueWorkflowName("新流程");
-    document.getElementById("wfCreateName").value = autoCreateName;
-    document.getElementById("wfCreateHint").textContent = "";
-    selectedTemplate = "blank";
-    renderTemplateChoices();
-    setTimeout(function () { document.getElementById("wfCreateName").focus(); }, 30);
-  }
-  function closeModal() { document.getElementById("wfCreateModal").hidden = true; }
-  function renderTemplateChoices() {
-    var root = document.getElementById("wfCreateTemplates");
-    root.replaceChildren();
-    templates.forEach(function (item) {
+  function templateChoices() {
+    var root = document.getElementById("taskTemplates");
+    root.innerHTML = "";
+    TEMPLATE_ORDER.forEach(function (entry) {
+      var source = templates[entry.key];
+      if (!source) return;
       var button = document.createElement("button");
       button.type = "button";
-      button.className = "wf-template-choice" + (item.key === selectedTemplate ? " is-selected" : "");
-      var tags = (item.tags || []).map(function (tag) {
-        return '<em class="wf-template-tag">' + esc(tag) + '</em>';
-      }).join("");
-      button.innerHTML = "<strong>" + esc(item.label) + tags + "</strong><span>" + esc(item.description) + "</span>";
+      button.className = "task-template" + (entry.key === selectedTemplate ? " is-selected" : "");
+      button.innerHTML = "<strong>" + escapeHtml(entry.label) + "</strong><span>"
+        + escapeHtml(source.description || entry.hint) + "</span>";
       button.addEventListener("click", function () {
-        selectedTemplate = item.key;
-        renderTemplateChoices();
-        var name = document.getElementById("wfCreateName");
-        if (!name.value.trim() || name.value === autoCreateName) {
-          autoCreateName = uniqueWorkflowName(item.label);
-          name.value = autoCreateName;
+        selectedTemplate = entry.key;
+        templateChoices();
+        var input = document.getElementById("taskCreateName");
+        if (!input.value.trim() || input.value === autoName) {
+          autoName = uniqueName(entry.label);
+          input.value = autoName;
         }
       });
       root.append(button);
     });
   }
-  function createWorkflow() {
-    var name = document.getElementById("wfCreateName").value.trim();
-    if (!name) { document.getElementById("wfCreateHint").textContent = "请填写流程名称"; return; }
-    var button = document.getElementById("wfCreateSubmit");
+  function openCreate() {
+    if (!canEdit) return;
+    selectedTemplate = "blank";
+    autoName = uniqueName("新任务");
+    document.getElementById("taskCreateName").value = autoName;
+    document.getElementById("taskCreateHint").textContent = "";
+    templateChoices();
+    document.getElementById("taskCreateModal").hidden = false;
+    setTimeout(function () { document.getElementById("taskCreateName").focus(); }, 30);
+  }
+  function closeCreate() {
+    document.getElementById("taskCreateModal").hidden = true;
+  }
+  function createTask() {
+    var name = document.getElementById("taskCreateName").value.trim();
+    var hint = document.getElementById("taskCreateHint");
+    if (!name) { hint.textContent = "请填写任务名称"; return; }
+    if (!templates[selectedTemplate]) { hint.textContent = "请选择一个模板"; return; }
+    var button = document.getElementById("taskCreateSubmit");
     button.disabled = true;
-    request("", {action: "create", name: name, template: selectedTemplate}).then(function (res) {
+    hint.textContent = "";
+    post({action: "create", name: name, template: selectedTemplate}).then(function (res) {
       if (!res.ok) throw new Error(res.error || "创建失败");
       window.location.href = "/workflow/editor?id=" + res.data.id;
     }).catch(function (error) {
       button.disabled = false;
-      document.getElementById("wfCreateHint").textContent = error.message;
-      document.getElementById("wfCreateName").focus();
+      hint.textContent = error.message;
       toast(error.message, true);
     });
   }
-  function listState(title, hint, retry) {
-    var root = document.getElementById("wfList");
-    var empty = document.getElementById("wfEmpty");
-    empty.hidden = true;
-    root.replaceChildren();
-    var box = document.createElement("div");
-    box.className = "wf-list-empty";
-    var strong = document.createElement("strong");
-    strong.textContent = title;
-    box.append(strong);
-    if (hint) {
-      var note = document.createElement("p");
-      note.textContent = hint;
-      box.append(note);
-    }
-    if (retry) {
-      var button = document.createElement("button");
-      button.type = "button";
-      button.className = "wf-cta";
-      button.textContent = "重试";
-      button.addEventListener("click", retry);
-      box.append(button);
-    }
-    root.append(box);
+  function copyTask(item) {
+    post({action: "copy", id: item.id}).then(function (res) {
+      if (!res.ok) throw new Error(res.error || "复制失败");
+      toast("已复制为「" + res.data.name + "」");
+      load();
+    }).catch(function (error) { toast(error.message, true); });
+  }
+  function toggleTask(item, enable) {
+    var action = enable ? "enable_workflow" : "disable_workflow";
+    post({action: action, id: item.id}).then(function (res) {
+      if (!res.ok) throw new Error(res.error || (enable ? "启用失败" : "停用失败"));
+      toast((enable ? "已启用「" : "已停用「") + item.name + "」");
+      selected.delete(item.id);
+      load();
+    }).catch(function (error) { toast(error.message, true); });
+  }
+  function askConfirm(title, text, okText, onOk) {
+    document.getElementById("taskConfirmTitle").textContent = title;
+    document.getElementById("taskConfirmText").textContent = text;
+    document.getElementById("taskConfirmOk").textContent = okText;
+    confirmAction = onOk;
+    document.getElementById("taskConfirmModal").hidden = false;
+  }
+  function closeConfirm() {
+    confirmAction = null;
+    document.getElementById("taskConfirmModal").hidden = true;
+  }
+  function deleteTasks(targets) {
+    if (!targets.length) return;
+    var names = targets.map(function (item) { return item.name; });
+    var preview = names.slice(0, 5).join("、") + (names.length > 5 ? " 等 " + names.length + " 个任务" : "");
+    askConfirm(targets.length > 1 ? "批量删除场景任务" : "删除场景任务",
+      "删除后任务会从列表移除，已绑定的摄像头停止运行该任务，历史事件仍会保留。\n\n" + preview,
+      "确认删除", function () {
+        var ids = targets.map(function (item) { return item.id; });
+        closeConfirm();
+        post({action: "delete", ids: ids}).then(function (res) {
+          if (!res.ok) throw new Error(res.error || "删除失败");
+          ids.forEach(function (id) { selected.delete(id); });
+          toast("已删除 " + (res.data.deleted || 0) + " 个任务");
+          load();
+        }).catch(function (error) { toast(error.message, true); });
+      });
   }
   function load() {
-    listState("正在读取流程…", "", null);
-    request(archivedView ? "workflows&archived=1" : "workflows").then(function (res) {
+    var loading = document.getElementById("taskLoading");
+    var empty = document.getElementById("taskEmpty");
+    document.getElementById("taskRows").innerHTML = "";
+    empty.hidden = true;
+    loading.hidden = false;
+    getList().then(function (res) {
       if (!res.ok) throw new Error(res.error || "加载失败");
       items = res.data.items || [];
-      templates = res.data.templates || [];
-      canEdit = res.data.can_edit !== false;
-      archivedView = Boolean(res.data.archived);
-      renderStats(res.data.stats);
-      render();
+      var detail = Promise.resolve();
+      if (items.some(function (item) { return item.cameras == null || item.enabled_bindings == null; })) {
+        detail = getOverview().then(function (extra) {
+          if (!extra.ok) return;
+          var cameras = {}, enabled = {};
+          (extra.data.bindings || []).forEach(function (binding) {
+            var id = binding.workflow_id;
+            if (!id) return;
+            (cameras[id] = cameras[id] || new Set()).add(binding.stream_id);
+            if (binding.enabled) enabled[id] = (enabled[id] || 0) + 1;
+          });
+          items.forEach(function (item) {
+            if (item.cameras == null) item.cameras = cameras[item.id] ? cameras[item.id].size : 0;
+            if (item.enabled_bindings == null) item.enabled_bindings = enabled[item.id] || 0;
+          });
+        }).catch(function () {});
+      }
+      return detail.then(function () {
+        items = items.map(normalizeItem);
+        canEdit = res.data.can_edit !== false;
+        templates = {};
+        (res.data.templates || []).forEach(function (item) { templates[item.key] = item; });
+        document.getElementById("taskCreate").hidden = !canEdit;
+        selected.forEach(function (id) {
+          if (!items.some(function (item) { return item.id === id; })) selected.delete(id);
+        });
+        render();
+      });
     }).catch(function (error) {
-      listState("流程加载失败", error.message || "请稍后重试。", load);
+      loading.hidden = true;
+      empty.hidden = false;
+      document.getElementById("taskEmptyTitle").textContent = "场景任务加载失败";
+      document.getElementById("taskEmptyText").textContent = error.message || "请稍后重试。";
+      document.getElementById("taskEmptyCreate").hidden = true;
+      document.querySelector(".task-empty-guide").hidden = true;
       toast(error.message, true);
     });
   }
 
-  document.getElementById("wfSearch").addEventListener("input", render);
-  document.getElementById("wfSort").addEventListener("change", render);
-  document.getElementById("wfFilter").addEventListener("click", function (event) {
-    event.stopPropagation();
-    var menu = document.getElementById("wfFilterMenu");
-    menu.hidden = !menu.hidden;
-    this.setAttribute("aria-expanded", String(!menu.hidden));
+  document.getElementById("taskSearch").addEventListener("input", render);
+  document.getElementById("taskStatusFilter").addEventListener("change", render);
+  document.getElementById("taskCreate").addEventListener("click", openCreate);
+  document.getElementById("taskEmptyCreate").addEventListener("click", openCreate);
+  document.getElementById("taskCreateClose").addEventListener("click", closeCreate);
+  document.getElementById("taskCreateCancel").addEventListener("click", closeCreate);
+  document.getElementById("taskCreateSubmit").addEventListener("click", createTask);
+  document.getElementById("taskCreateModal").addEventListener("click", function (event) {
+    if (event.target === this) closeCreate();
   });
-  document.getElementById("wfFilterMenu").addEventListener("click", function (event) {
-    var button = event.target.closest("[data-filter]");
-    if (!button) return;
-    var next = button.dataset.filter;
-    archivedView = next === "archived";
-    statusFilter = archivedView ? "" : next;
-    filterLabel = button.textContent.trim();
-    selected.clear();
-    this.querySelectorAll("button").forEach(function (node) { node.classList.toggle("is-selected", node === button); });
-    this.hidden = true;
-    document.getElementById("wfFilter").setAttribute("aria-expanded", "false");
-    syncFilterButton();
-    load();
-  });
-  document.getElementById("wfCreate").addEventListener("click", openModal);
-  document.getElementById("wfEmptyCreate").addEventListener("click", openModal);
-  document.getElementById("wfCreateClose").addEventListener("click", closeModal);
-  document.getElementById("wfCreateCancel").addEventListener("click", closeModal);
-  document.getElementById("wfCreateSubmit").addEventListener("click", createWorkflow);
-  document.getElementById("wfSelectAll").addEventListener("change", function () {
+  document.getElementById("taskSelectAll").addEventListener("change", function () {
     if (this.checked) visibleItems.forEach(function (item) { selected.add(item.id); });
     else visibleItems.forEach(function (item) { selected.delete(item.id); });
     render();
   });
-  document.getElementById("wfBulkClear").addEventListener("click", function () {
+  document.getElementById("taskBulkClear").addEventListener("click", function () {
     selected.clear();
     render();
   });
-  document.getElementById("wfBulkArchive").addEventListener("click", function () {
-    if (!selected.size) return;
-    var names = items.filter(function (item) { return selected.has(item.id); }).map(function (item) { return item.name; });
-    var button = this;
-    confirmDialog((archivedView ? "恢复选中的 " : "归档选中的 ") + selected.size + " 条业务流程？\n\n"
-        + names.slice(0, 6).join("、") + (names.length > 6 ? " 等" : "")
-        + (archivedView ? "\n\n恢复后流程回到列表，原布控需要逐条重新启用。" : "\n\n归档会停止这些流程的所有布控，历史事件保留。"), function () {
-      var ids = Array.from(selected);
-      button.disabled = true;
-      button.textContent = archivedView ? "恢复中…" : "归档中…";
-      (async function () {
-        var ok = 0;
-        var failures = [];
-        for (var index = 0; index < ids.length; index += 1) {
-          var id = ids[index];
-          try {
-            await request("", {action: archivedView ? "restore" : "archive", id: id});
-            ok += 1;
-          } catch (error) {
-            var failedItem = items.find(function (item) { return item.id === id; });
-            failures.push((failedItem && failedItem.name) || String(id));
-          }
-        }
-        selected.clear();
-        button.textContent = archivedView ? "批量恢复" : "批量归档";
-        toast(failures.length
-          ? (archivedView ? "已恢复 " : "已归档 ") + ok + "/" + ids.length
-            + " 条；失败：" + failures.slice(0, 3).join("、")
-            + (failures.length > 3 ? " 等" : "") + "，请重试"
-          : (archivedView ? "已恢复 " : "已归档 ") + ok + " 条流程", failures.length > 0);
-        load();
-      }());
-    });
+  document.getElementById("taskBulkDelete").addEventListener("click", function () {
+    var targets = items.filter(function (item) { return selected.has(item.id); });
+    deleteTasks(targets);
   });
-  document.getElementById("wfCreateModal").addEventListener("click", function (event) { if (event.target === this) closeModal(); });
-  document.addEventListener("click", function () {
-    document.querySelectorAll(".wf-row-menu").forEach(function (node) { node.hidden = true; });
-    document.getElementById("wfFilterMenu").hidden = true;
-    document.getElementById("wfFilter").setAttribute("aria-expanded", "false");
+  document.getElementById("taskConfirmCancel").addEventListener("click", closeConfirm);
+  document.getElementById("taskConfirmOk").addEventListener("click", function () {
+    var action = confirmAction;
+    if (typeof action === "function") action();
   });
-  document.addEventListener("keydown", function (event) { if (event.key === "Escape") closeModal(); });
+  document.getElementById("taskConfirmModal").addEventListener("click", function (event) {
+    if (event.target === this) closeConfirm();
+  });
+  document.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    closeCreate();
+    closeConfirm();
+  });
   load();
 })();
 </script>

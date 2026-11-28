@@ -2074,6 +2074,16 @@ class AnalysisWatchdogTests(DatabaseTestCase):
         self.assertEqual(result["desired"], 0)
         manager.start.assert_not_called()
 
+    def test_stops_pipeline_after_last_binding_is_removed(self):
+        self.stream.analysis_enabled = 0
+        self.stream.save(update_fields=["analysis_enabled"])
+        manager = self._manager(running=True)
+        manager.list_running.return_value = [self.stream.pk]
+
+        self.watchdog.run_once(manager, now=1000.0)
+
+        manager.stop.assert_called_once_with(self.stream.pk, keep_desired=True)
+
     def test_offline_camera_repairs_proxy_without_killing_pipeline(self):
         manager = self._manager(running=True, info={
             "stream_health": "disconnected", "stalled_sec": 600.0, "decoded_count": 0,

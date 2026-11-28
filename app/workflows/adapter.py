@@ -2,6 +2,9 @@
 
 from datetime import datetime, timedelta
 import logging
+import os
+import threading
+import time
 from uuid import uuid4
 
 from django.db import connection, transaction
@@ -13,6 +16,7 @@ from app.workflows.annotation import annotate_image
 from app.workflows.datasets import annotations_from_objects, materialize_sample
 from app.workflows.engine import Packet, read_path, stable_id
 from app.workflows.graph import EXTENSIONS
+from app.workflows import metrics
 from app.workflows.models import (WorkflowAsset, WorkflowBinding, WorkflowCount, WorkflowCountBucket,
                                   WorkflowCountSeen, WorkflowDataset, WorkflowEvent, WorkflowJob, WorkflowKnowledge,
                                   WorkflowSample, WorkflowVersion)
@@ -31,6 +35,51 @@ _RETRYABLE_EXCEPTIONS = {"APIConnectionError", "APITimeoutError", "RateLimitErro
 
 class RetryableExternal(RuntimeError):
     """The provider failed transiently; preserve the job for a later retry."""
+
+
+class _Gate:
+    """Bound concurrent provider calls without blocking the frame pipeline.
+
+    A vision model is the only stage whose latency is outside our control, so
+    overload has to be rejected quickly instead of letting every queued job
+    hold a worker thread for the full HTTP timeout.
+    """
+
+    def __init__(self, limit, wait):
+        self.limit = max(1, limit)
+        self.wait = max(0.0, wait)
+        self._slots = threading.BoundedSemaphore(self.limit)
+        self._lock = threading.Lock()
+        self._inflight = 0
+
+    def acquire(self):
+        if not self._slots.acquire(timeout=self.wait):
+            return False
+        with self._lock:
+            self._inflight += 1
+            value = self._inflight
+        metrics.gauge("vlm_inflight", value)
+        return True
+
+    def release(self):
+        with self._lock:
+            self._inflight = max(0, self._inflight - 1)
+            value = self._inflight
+        metrics.gauge("vlm_inflight", value)
+        try:
+            self._slots.release()
+        except ValueError:
+            pass
+
+
+def _env_number(name, default, cast=float):
+    try:
+        return cast(os.environ.get(name, default))
+    except (TypeError, ValueError):
+        return cast(default)
+
+
+VLM_GATE = _Gate(int(_env_number("WORKFLOW_VLM_CONCURRENCY", 4)), _env_number("WORKFLOW_VLM_WAIT_SEC", 8.0))
 
 
 def _retryable_external(exc):
@@ -186,13 +235,22 @@ class Adapter:
         image = self.image_for(config["image"], packet)
         if not model or not image:
             return self._unknown_vision(packet, config, "image_or_model_unavailable")
+        if not VLM_GATE.acquire():
+            metrics.inc("vlm_rejected_busy")
+            return self._unknown_vision(packet, config, "vlm_busy")
         references = list((packet.data.get("knowledge") or {}).get("references") or [])[:8]
+        started = time.monotonic()
         try:
             vision = analyze_vision(model, config, image, references[:8])
         except Exception as exc:
+            metrics.inc("vlm_failed")
             if _retryable_external(exc):
                 raise RetryableExternal(f"vlm:{type(exc).__name__}:{str(exc)[:120]}") from exc
             return self._unknown_vision(packet, config, type(exc).__name__[:48])
+        finally:
+            metrics.observe("vlm_ms", (time.monotonic() - started) * 1000)
+            VLM_GATE.release()
+        metrics.inc("vlm_ok")
         return {"out": [packet.alter("data", vision=vision, references=references[:8])]}
 
     @staticmethod

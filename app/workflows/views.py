@@ -267,9 +267,9 @@ def _error(message, status=400):
 
 
 WORKFLOW_PANELS = {
-    "editor": ("业务流程编排", "选择模板、编排节点、发布版本；布控与事件在独立页面。"),
+    "editor": ("场景任务编排", "选择模板、编排节点、发布版本；布控与事件在独立页面。"),
     "bindings": ("AI 布控", "选择摄像头和已发布流程，在实时画面上绘制区域与方向线。"),
-    "events": ("事件时间线", "查看流程产生的业务事件、复核状态与证据。"),
+    "events": ("事件中心", "查看流程产生的业务事件、复核状态与证据。"),
     "agent": ("业务问数", "用自然语言查询事件与计数。"),
     "reports": ("日报与周报", "定时生成监控总结。"),
     "samples": ("训练样本", "收集、标注并导出 YOLO 数据集。"),
@@ -284,6 +284,11 @@ def page(request):
     key = request.path.rstrip("/").rsplit("/", 1)[-1]
     if key in {"", "workflow", "index"}:
         return render(request, "app/workflows/list.html", {"workflow_can_edit": _staff(request)})
+    if key == "canvas":
+        return render(request, "app/workflows/edge.html", {
+            "workflow_can_edit": _staff(request),
+            "workflow_id": request.GET.get("id", ""),
+        })
     panel = "editor" if key == "editor" else key
     requested = request.GET.get("panel")
     if requested in WORKFLOW_PANELS:
@@ -298,6 +303,19 @@ def page(request):
         "workflow_subtitle": subtitle,
         "workflow_id": request.GET.get("id", ""),
     })
+
+
+def console(request):
+    """Serve the vendored cosmo-edge console (hash router)."""
+    from django.conf import settings
+    from django.shortcuts import redirect
+
+    if not _user(request):
+        return redirect("/login")
+    index = settings.BASE_DIR / "static" / "console" / "index.html"
+    if not index.is_file():
+        return HttpResponse("控制台尚未构建，请先执行 web/console 的构建脚本", status=503)
+    return HttpResponse(index.read_text(encoding="utf-8"), content_type="text/html; charset=utf-8")
 
 
 @csrf_protect
@@ -748,7 +766,12 @@ def _get(request, action, visible=None):
         include_archived = request.GET.get("archived") == "1"
         bindings_query = _scope_streams(WorkflowBinding.objects.all(), visible)
         events_query = _scope_streams(WorkflowEvent.objects.all(), visible)
-        counts = dict(bindings_query.values_list("version__workflow").annotate(total=Count("id")))
+        counts = {row["version__workflow"]: row for row in
+                  bindings_query.values("version__workflow").annotate(
+                      total=Count("id"), cameras=Count("stream_id", distinct=True))}
+        enabled_counts = {row["version__workflow"]: row for row in
+                          bindings_query.filter(enabled=True).values("version__workflow").annotate(
+                              total=Count("id"), cameras=Count("stream_id", distinct=True))}
         items = []
         for item in (_workflow_scope(visible).filter(archived=include_archived)
                      .select_related("active_version").order_by("-updated_at")):
@@ -756,12 +779,27 @@ def _get(request, action, visible=None):
             graph_nodes = graph.get("nodes") or []
             labels = [NODES.get(node.get("type"), {}).get("label") for node in graph_nodes if isinstance(node, dict)]
             labels = [label for label in labels if label]
+            problems = version_problems(item.active_version)
+            binding_total = (counts.get(item.pk) or {}).get("total", 0)
+            binding_cameras = (counts.get(item.pk) or {}).get("cameras", 0)
+            enabled_bindings = (enabled_counts.get(item.pk) or {}).get("total", 0)
+            if not item.active_version_id:
+                status, status_label = "draft", "未发布"
+            elif enabled_bindings:
+                status, status_label = ("attention", "配置异常") if problems else ("running", "运行中")
+            elif binding_total:
+                status, status_label = "paused", "已停用"
+            else:
+                status, status_label = "unbound", "未绑定"
             items.append(dict(id=item.pk, name=item.name, description=item.description,
                               archived=item.archived,
                               version_number=item.active_version.number if item.active_version else None,
-                              problems=version_problems(item.active_version),
+                              problems=problems,
                               published_at=item.active_version.published_at.isoformat() if item.active_version else None,
-                              versions=item.versions.count(), bindings=counts.get(item.pk, 0),
+                              versions=item.versions.count(),
+                              bindings=binding_total, cameras=binding_cameras,
+                              enabled_bindings=enabled_bindings,
+                              status=status, status_label=status_label,
                               nodes=len(graph_nodes),
                               summary=" → ".join(labels[:5]) + (" …" if len(labels) > 5 else ""),
                               **_trigger_summary(graph),
@@ -889,6 +927,66 @@ def _post(request, body, visible=None):
             sync_stream_analysis_enabled(stream_id)
         _request_camera_reload(stream_ids)
         return {"archived": target_archived}
+    if action == "delete":
+        raw_ids = body.get("ids")
+        if raw_ids is None:
+            ids = [_body_id(body.get("id"), "流程")]
+        else:
+            if not isinstance(raw_ids, list) or not raw_ids or len(raw_ids) > 200:
+                raise GraphError("请选择要删除的场景任务")
+            ids = list(dict.fromkeys(_body_id(value, "流程") for value in raw_ids))
+        streams, deleted = set(), 0
+        for workflow_id in ids:
+            _guard_workflow_bindings(visible, workflow_id)
+            with transaction.atomic():
+                workflow = Workflow.objects.select_for_update().filter(pk=workflow_id).first()
+                if not workflow or workflow.archived:
+                    continue
+                streams.update(WorkflowBinding.objects.filter(version__workflow=workflow, enabled=True)
+                               .values_list("stream_id", flat=True))
+                WorkflowBinding.objects.filter(version__workflow=workflow, enabled=True).update(enabled=False)
+                Workflow.objects.filter(pk=workflow.pk).update(archived=True, updated_at=timezone.now())
+                deleted += 1
+        for stream_id in streams:
+            sync_stream_analysis_enabled(stream_id)
+        _request_camera_reload(streams)
+        return {"deleted": deleted}
+    if action == "copy":
+        source = (Workflow.objects.filter(pk=_body_id(body.get("id"), "流程"), archived=False)
+                  .select_related("active_version").first())
+        if not source:
+            raise Workflow.DoesNotExist("场景任务不存在")
+        base = (source.name + " 副本")[:120]
+        name, index = base, 2
+        while Workflow.objects.filter(name=name).exists():
+            suffix = f" {index}"
+            name = base[:120 - len(suffix)] + suffix
+            index += 1
+        value = source.draft or (source.active_version.graph if source.active_version_id else None)
+        if not value:
+            raise GraphError("该场景任务还没有可复制的流程")
+        workflow = save_draft(None, None, name, source.description or "", value)
+        return dict(id=workflow.pk, name=workflow.name, revision=workflow.draft_revision)
+    if action in {"enable_workflow", "disable_workflow"}:
+        workflow_id = _body_id(body.get("id"), "流程")
+        _guard_workflow_bindings(visible, workflow_id)
+        if action == "disable_workflow":
+            streams, count = suspend_workflow(workflow_id)
+            return {"enabled": False, "changed": count,
+                    "reload_requested": bool(_request_camera_reload(streams))}
+        streams, enabled = set(), 0
+        bindings = list(WorkflowBinding.objects.filter(version__workflow_id=workflow_id, enabled=False)
+                        .select_related("version", "version__workflow").order_by("id"))
+        for binding in bindings:
+            ensure_runnable(binding.version)
+        for binding in bindings:
+            binding.enabled = True
+            binding.save(update_fields=("enabled", "updated_at"))
+            sync_stream_analysis_enabled(binding.stream_id)
+            streams.add(binding.stream_id)
+            enabled += 1
+        return {"enabled": True, "changed": enabled,
+                "reload_requested": bool(_request_camera_reload(streams))}
     if action == "publish":
         version = publish(_int(body.get("id"), "流程"), body.get("revision"), _user(request)["id"])
         return {"id": version.pk, "number": version.number, "created": bool(getattr(version, "newly_created", True)),

@@ -21,6 +21,11 @@ from .views import NotificationView
 from .views import ControlView
 from .views import PreviewView
 from .workflows import views as WorkflowView
+from .workflows.compat import api as CompatApi
+from .workflows.compat.login import login as CompatLogin
+from .workflows.edge_api import api as EdgeApi
+from .workflows.device_api import api as DeviceApi
+from .workflows.metrics_api import view as WorkflowMetrics
 
 app_name = 'app'
 
@@ -28,6 +33,14 @@ urlpatterns = [
     path('workflow/', WorkflowView.page),
     path('workflow/index', WorkflowView.page),
     path('workflow/editor', WorkflowView.page),
+    path('workflow/canvas', WorkflowView.page),
+    path('console', WorkflowView.console),
+    path('console/', WorkflowView.console),
+    path('gtw/cwai/<path:endpoint>', CompatApi),
+    path('gtw/adm/login/doLogin', CompatLogin),
+    path('workflow/edge/api', EdgeApi),
+    path('workflow/metrics', WorkflowMetrics),
+    path('device/openApi', DeviceApi),
     path('workflow/bindings', WorkflowView.page),
     path('workflow/events', WorkflowView.page),
     path('workflow/agent', WorkflowView.page),

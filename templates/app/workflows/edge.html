@@ -1,0 +1,16 @@
+{% extends "app/base.html" %}
+{% load static %}
+{% block title %}流程编排{% endblock %}
+{% block page_title %}流程编排{% endblock %}
+{% block nav_workflow_editor %}active{% endblock %}
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'flow/assets/index.css' %}">
+<style>
+  .main { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  #flow-editor-root { flex: 1; min-height: 0; }
+</style>
+{% endblock %}
+{% block content %}
+<div id="flow-editor-root" data-workflow="{{ workflow_id }}" data-can-edit="{{ workflow_can_edit|yesno:'1,0' }}"></div>
+<script type="module" src="{% static 'flow/assets/index.js' %}"></script>
+{% endblock %}
