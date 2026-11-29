@@ -1,0 +1,60 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}监控墙 - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_wall %}active{% endblock %}
+{% block page_title %}监控墙{% endblock %}
+{% block content_class %}content-wall{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'lib/css/stream-wall.css' %}?v=20261125-wall19">
+{% endblock %}
+
+{% block content %}
+<div class="wall-page" id="wallPage" data-wall-debug="{{ wall_debug|yesno:'1,0' }}">
+    <aside class="wall-side">
+        <div class="wall-side-head">
+            <div class="wall-side-title">
+                <span>摄像头</span>
+                <span class="wall-count" id="wallCount">--</span>
+            </div>
+            <input type="search" class="wall-search" id="wallSearch" placeholder="搜索名称或编号" autocomplete="off">
+        </div>
+        <div class="wall-cam-list" id="wallCamList">
+            <div class="wall-hint">加载中…</div>
+        </div>
+        <div class="wall-hint">点击填入当前窗口，或拖到右侧窗口；双击窗口全屏，按 1/4/6/9 切换布局。格比选 16:9 可消除上下黑边；H.265 会自动转码，建议优先使用 H.264 子码流。</div>
+    </aside>
+
+    <section class="wall-main">
+        <div class="wall-toolbar">
+            <div class="wall-layout-group">
+                <button type="button" class="wall-layout-btn" data-layout="1">1</button>
+                <button type="button" class="wall-layout-btn active" data-layout="4">4</button>
+                <button type="button" class="wall-layout-btn" data-layout="6">6</button>
+                <button type="button" class="wall-layout-btn" data-layout="9">9</button>
+                <button type="button" class="wall-layout-btn" data-layout="16">16</button>
+            </div>
+            <button type="button" class="wall-tool-btn" id="wallAutoFill">自动填充</button>
+            <button type="button" class="wall-tool-btn" id="wallClear">清空</button>
+            <button type="button" class="wall-tool-btn" id="wallFullscreen">全屏</button>
+            <button type="button" class="wall-tool-btn" id="wallFit" title="切换画面填充方式">适应</button>
+            <label class="wall-ratio-wrap" title="格子比例：锁定后所有显示器上渲染一致，16:9 流不会出现黑边">
+                <span>格比</span>
+                <select class="wall-ratio-select" id="wallRatio">
+                    <option value="auto">随窗口</option>
+                    <option value="16:9">16:9</option>
+                    <option value="4:3">4:3</option>
+                </select>
+            </label>
+            <span class="wall-tool-spacer"></span>
+            <span class="wall-meta" id="wallMeta">已上墙 <b>0</b> / 4</span>
+        </div>
+        <div class="wall-grid" id="wallGrid" data-layout="4"></div>
+    </section>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'lib/js/stream-wall.js' %}?v=20261125-wall19"></script>
+{% endblock %}

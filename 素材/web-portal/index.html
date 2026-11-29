@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>vibecam 内部理解门户</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/portal.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html" aria-current="page">门户</a>
+      <a href="index.html#posters">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">内部版 · v1</span>
+    </nav>
+  </div>
+</header>
+
+<main>
+
+  <section class="wrap hero">
+    <div>
+      <h1 class="hero-claim">监控室里的<br>那个岗位，<br>交给一台机器</h1>
+      <p class="hero-lede">vibecam 是一台软硬件一体的桌面工作站：本地算力、本地存储、全程离线。它替人看完全部摄像头，先自己审一遍，确认了才动人——报警里写着违反哪条规范、怎么整改。</p>
+      <div class="btn-row hero-actions">
+        <a class="btn btn--solid" href="poster-01-what.html">从第一张海报开始 <span class="btn-key">P-01</span></a>
+        <a class="btn" href="#posters">五张海报一览</a>
+      </div>
+      <p class="hero-note">给内部销售、售前、研发与项目同学 —— 看懂这一页，就能跟别人讲清楚它是什么。</p>
+    </div>
+
+    <div>
+      <div class="screenwall" aria-hidden="true">
+        <div class="sw-grid">
+          <div class="sw-tile">CAM 01 通道</div>
+          <div class="sw-tile">CAM 02 基坑</div>
+          <div class="sw-tile">CAM 03 塔吊</div>
+          <div class="sw-tile">CAM 04 架体</div>
+          <div class="sw-tile sw-tile--hit">CAM 05 洞口<span class="sw-tag">EDGE-002 · L2</span></div>
+          <div class="sw-tile">CAM 06 配电</div>
+        </div>
+        <div class="sw-bar">
+          <span>16 路 · 1080p · 3.2 fps</span>
+          <span>今日确认 3 / 驳回 11</span>
+        </div>
+      </div>
+      <p class="sw-caption">这是产品的门面：一屏可直接投给客户。示意，非现场截图。</p>
+      <div class="hero-facts">
+        <div><b>137</b><span>个检测项</span></div>
+        <div><b>20</b><span>个模型组</span></div>
+        <div><b>753</b><span>条图例依据</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" id="talk">
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <h2 class="section-title">三种讲法，按场合挑一个</h2>
+      <p class="section-note">同一件事，15 秒、2 分钟、对客户，说法不同，事实相同。</p>
+    </div>
+
+    <div class="talk">
+      <div class="talk-row">
+        <div class="talk-label"><b>15 秒</b>电梯里、饭桌上</div>
+        <p class="talk-text" id="talk-15">一台桌面机器接上摄像头，替你 7×24 盯住所有画面。发现隐患它先自己复核一遍，确认了才报警，报警里写着违反了哪条规范、该怎么整改。</p>
+        <button class="copy-btn" data-copy="talk-15" type="button">复制</button>
+      </div>
+      <div class="talk-row">
+        <div class="talk-label"><b>2 分钟</b>内部对齐</div>
+        <p class="talk-text" id="talk-120">它分三层，按成本分工：最便宜的 YOLO 每 5 秒看一帧，负责找可疑；命中之后交给研判层，跟本机位历史基线、人工标注、同期画面对比，确认了才推给人；最慢也最贵的标注层在夜里把现场画面变成训练数据，让模型越用越准。三层是三套队列、三份算力配额，混在一起就会互相拖垮。核心检测全程离线，样本默认不出厂。</p>
+        <button class="copy-btn" data-copy="talk-120" type="button">复制</button>
+      </div>
+      <div class="talk-row">
+        <div class="talk-label"><b>对客户</b>第一次见面</div>
+        <p class="talk-text" id="talk-client">插上就能用。装完它先给你一份机位体检：哪几路能看哪些项、哪些要挪机位、哪些要接你现有的系统。做不到的它会先说明白——不会等出了事再说“当时没看清”。告警里带的是《广东省建筑施工安全生产隐患识别图集》的依据，能指到第几册第几条。</p>
+        <button class="copy-btn" data-copy="talk-client" type="button">复制</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap section" id="posters">
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <h2 class="section-title">五张海报，一张一个结论</h2>
+      <p class="section-note">可直接打印成 A4 / 投屏。每张都能单独讲 5 分钟。</p>
+    </div>
+
+    <div class="sheet-grid">
+      <a class="sheet-card" href="poster-01-what.html">
+        <span class="sc-spine"></span>
+        <span class="sc-id">P-01</span>
+        <span class="sc-claim">监控室里<br>不用再坐人</span>
+        <span class="sc-meta">这是什么</span>
+      </a>
+      <a class="sheet-card sheet-card--blue" href="poster-02-three-layers.html">
+        <span class="sc-spine"></span>
+        <span class="sc-id">P-02</span>
+        <span class="sc-claim">贵的事少做<br>便宜的事多做</span>
+        <span class="sc-meta">为什么必须三层</span>
+      </a>
+      <a class="sheet-card sheet-card--ink" href="poster-03-alert.html">
+        <span class="sc-spine"></span>
+        <span class="sc-id">P-03</span>
+        <span class="sc-claim">报警之前<br>先过一遍审</span>
+        <span class="sc-meta">一条告警怎么来的</span>
+      </a>
+      <a class="sheet-card" href="poster-04-assets.html">
+        <span class="sc-spine"></span>
+        <span class="sc-id">P-04</span>
+        <span class="sc-claim">137 项<br>不是 137 个模型</span>
+        <span class="sc-meta">家底</span>
+      </a>
+      <a class="sheet-card" href="poster-05-limits.html">
+        <span class="sc-spine"></span>
+        <span class="sc-id">P-05</span>
+        <span class="sc-claim">先说<br>不能的</span>
+        <span class="sc-meta">边界与前提</span>
+      </a>
+    </div>
+  </section>
+
+  <section class="wrap section" id="numbers">
+    <div class="section-head">
+      <span class="section-num">03</span>
+      <h2 class="section-title">用五个数字记住它</h2>
+      <p class="section-note">数字都出自 registry，改一处就要改全部。</p>
+    </div>
+
+    <div class="stats">
+      <div class="stat"><span class="stat-num">137</span><div class="stat-label">个检测项，分 17 组</div></div>
+      <div class="stat"><span class="stat-num">20</span><div class="stat-label">个多标签模型组</div></div>
+      <div class="stat"><span class="stat-num">753</span><div class="stat-label">条图集知识条目</div></div>
+      <div class="stat"><span class="stat-num">24</span><div class="stat-label">项开箱即用</div></div>
+      <div class="stat"><span class="stat-num">0</span><div class="stat-label">云端依赖</div></div>
+    </div>
+  </section>
+
+  <section class="wrap section" id="faq">
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <h2 class="section-title">五个最容易被理解错的地方</h2>
+      <p class="section-note">演示前先自己过一遍。</p>
+    </div>
+
+    <div class="faq">
+      <details>
+        <summary>“接上摄像头，就什么都能看了？”</summary>
+        <p class="faq-body">不是。默认开 <b>24 项</b>；其中 <b>45 项 B 档</b>检测项对机位有硬要求（近景、正对、能框出参照物），机位不对就是判不了；还有 <b>23 项</b>要接外部数据（塔机黑匣子、基坑监测、照度、扬尘等）。机位体检就是把这件事在装的时候就讲清楚。</p>
+      </details>
+      <details>
+        <summary>“大模型看一眼画面，觉得像就报警？”</summary>
+        <p class="faq-body">不。L2 只负责<b>找可疑</b>，命中率约 1%，全部进研判队列；研判用四种校验策略加图集正确示例对照，才给出确认 / 降级 / 驳回。<b>驳回的理由</b>反过来压误报——这是误报率能降下来的唯一原因。</p>
+      </details>
+      <details>
+        <summary>“137 个检测项 = 137 个模型？”</summary>
+        <p class="faq-body">不。同组检测项由<b>一个多标签模型</b>一次输出，137 项压进 20 个模型组。这才是算力预算的真实口径，也是硬件档位怎么切的依据。</p>
+      </details>
+      <details>
+        <summary>“它会自己学习，越用越准？”</summary>
+        <p class="faq-body">有限度地会。端侧只做<b>影子微调</b>：用本场样本微调，但不直接上线，要经过灰度与人工确认才换权重，并且可一键回退。正式训练仍在研发侧做，产出能力包再下发。</p>
+      </details>
+      <details>
+        <summary>“知识库想加就加，反正是自己的？”</summary>
+        <p class="faq-body">不行。知识库分两域：<b>atlas</b> 是官方图集，只读锁定版本；<b>site</b> 是现场补充，可增但要人工审核、带审核人与生效期。混用会让“依据广东省图集”这句话站不住——这是合规问题，不是文案问题。</p>
+      </details>
+    </div>
+  </section>
+
+  <section class="wrap section" id="refs">
+    <div class="section-head">
+      <span class="section-num">05</span>
+      <h2 class="section-title">数字从哪来</h2>
+      <p class="section-note">海报上的每个数字都能在这里查到出处。</p>
+    </div>
+
+    <div class="refs">
+      <a class="ref" href="../docs/SPEC.md">
+        <span class="ref-code">DOC · SPEC</span>
+        <span class="ref-name">docs/SPEC.md</span>
+        <span class="ref-desc">产品定位、功能域、三层架构、里程碑</span>
+      </a>
+      <a class="ref" href="../registry/hazard-items.yaml">
+        <span class="ref-code">DATA · 137</span>
+        <span class="ref-name">registry/hazard-items.yaml</span>
+        <span class="ref-desc">检测项唯一事实来源：分档、模型组、默认开启</span>
+      </a>
+      <a class="ref" href="../registry/knowledge/vol-01.yaml">
+        <span class="ref-code">DATA · 753</span>
+        <span class="ref-name">registry/knowledge/vol-01…10、12</span>
+        <span class="ref-desc">图集知识条目：条款、风险、整改、重大隐患标记</span>
+      </a>
+      <a class="ref" href="../docs/plan/1119_1330_三层架构.md">
+        <span class="ref-code">PLAN · L1/L2/L3</span>
+        <span class="ref-name">三层架构</span>
+        <span class="ref-desc">算力剖面、数据契约、可定位性分档的来源</span>
+      </a>
+      <a class="ref" href="../docs/plan/1119_1221_监控业务初始清单.md">
+        <span class="ref-code">PLAN · ITEMS</span>
+        <span class="ref-name">监控业务初始清单</span>
+        <span class="ref-desc">22 项外部数据依赖、许可红线、验收待定项</span>
+      </a>
+      <a class="ref" href="../docs/plan/1119_1332_产品形态与能力演进.md">
+        <span class="ref-code">PLAN · PACK</span>
+        <span class="ref-name">产品形态与能力演进</span>
+        <span class="ref-desc">能力包、atlas / site 分域、端侧训练纪律</span>
+      </a>
+    </div>
+  </section>
+
+  <footer class="wrap foot">
+    <div class="foot-in">
+      <span>vibecam 内部理解门户 · 2026-11-19 · v1　｜　内容随 registry 与 SPEC 更新</span>
+      <span>海报导出与本地打开方式见 <code>web-portal/README.md</code></span>
+    </div>
+  </footer>
+
+</main>
+
+<script src="assets/portal.js"></script>
+</body>
+</html>

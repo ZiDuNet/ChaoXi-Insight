@@ -1,0 +1,124 @@
+{
+  "lang_default": "zh",
+  "languages": {
+    "zh": {
+      "code": "zh",
+      "name": "简体中文",
+      "filename": "language-zh.json",
+      "oem": {
+        "name": "潮汐·明鉴",
+        "site_title": "潮汐·明鉴 AI 视频分析",
+        "welcome": "欢迎",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "潮汐·明鉴",
+        "player_watermark": "",
+        "default_protocol": "auto",
+        "video_scale": "contain",
+        "is_show_author": true,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": ""
+      }
+    },
+    "zh-hk": {
+      "code": "zh-hk",
+      "name": "繁體中文",
+      "filename": "language-zh-hk.json",
+      "oem": {
+        "name": "潮汐·明鉴",
+        "welcome": "歡迎",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "潮汐·明鉴",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    },
+    "en": {
+      "code": "en",
+      "name": "English",
+      "filename": "language-en.json",
+      "oem": {
+        "name": "ChaoXi Insight",
+        "site_title": "ChaoXi Insight AI Video Analytics",
+        "welcome": "Welcome",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "ChaoXi Insight",
+        "player_watermark": "",
+        "default_protocol": "auto",
+        "video_scale": "contain",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    },
+    "es": {
+      "code": "es",
+      "name": "Español",
+      "filename": "language-es.json",
+      "oem": {
+        "name": "ChaoXi Insight",
+        "welcome": "Bienvenido",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "ChaoXi Insight",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    },
+    "ru": {
+      "code": "ru",
+      "name": "Русский",
+      "filename": "language-ru.json",
+      "oem": {
+        "name": "ChaoXi Insight",
+        "welcome": "Добро пожаловать",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "ChaoXi Insight",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    },
+    "ko": {
+      "code": "ko",
+      "name": "한국어",
+      "filename": "language-ko.json",
+      "oem": {
+        "name": "ChaoXi Insight",
+        "welcome": "환영합니다",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "ChaoXi Insight",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    },
+    "vi": {
+      "code": "vi",
+      "name": "Tiếng Việt",
+      "filename": "language-vi.json",
+      "oem": {
+        "name": "ChaoXi Insight",
+        "welcome": "Chào mừng",
+        "logo_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png",
+        "bottom_name": "ChaoXi Insight",
+        "is_show_author": false,
+        "author": "",
+        "author_link": "",
+        "check_version_download_url": "",
+        "favicon_url": "https://chaoxi.live/portal/chaoxiBlue-icon.png"
+      }
+    }
+  }
+}

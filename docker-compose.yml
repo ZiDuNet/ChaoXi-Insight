@@ -1,0 +1,114 @@
+name: chaoxi-insight
+
+x-app: &app
+  image: ${CHAOXI_IMAGE:-chaoxi-insight:local}
+  build:
+    context: .
+    dockerfile: docker/Dockerfile
+    args:
+      BASE_IMAGE: ${CHAOXI_BASE_IMAGE:-ubuntu:24.04}
+      REQ_FILE: ${CHAOXI_REQ_FILE:-requirements-linux.txt}
+      INSTALL_NVDEC_FFMPEG: ${INSTALL_NVDEC_FFMPEG:-0}
+      INSTALL_AMD_RUNTIME: ${INSTALL_AMD_RUNTIME:-0}
+  network_mode: host
+  init: true
+  restart: unless-stopped
+  shm_size: ${CHAOXI_SHM_SIZE:-2gb}
+  environment: &app-env
+    TZ: ${TZ:-Asia/Shanghai}
+    BIND: 0.0.0.0:10001
+    YOLO_OFFLINE: "1"
+    CHAOXI_NODE_ID: ${CHAOXI_NODE_ID:-chaoxi-ai-01}
+    CHAOXI_RUNTIME_DIR: /var/lib/chaoxi/runtime
+    CHAOXI_ANALYSIS_SOCKET: /var/lib/chaoxi/runtime/analysis.sock
+    CHAOXI_CONFIG_PATH: /var/lib/chaoxi/config/config.json
+    CHAOXI_DB_ENGINE: ${CHAOXI_DB_ENGINE:-sqlite}
+    CHAOXI_DB_URL: ${CHAOXI_DB_URL:-}
+    CHAOXI_DB_PATH: ${CHAOXI_DB_PATH:-/var/lib/chaoxi/db/chaoxi_insight.sqlite3}
+    CHAOXI_DB_NAME: ${CHAOXI_DB_NAME:-chaoxi_insight}
+    CHAOXI_DB_USER: ${CHAOXI_DB_USER:-chaoxi}
+    CHAOXI_DB_PASSWORD: ${CHAOXI_DB_PASSWORD:-}
+    CHAOXI_DB_HOST: ${CHAOXI_DB_HOST:-127.0.0.1}
+    CHAOXI_DB_PORT: ${CHAOXI_DB_PORT:-5432}
+    CHAOXI_DB_CONN_MAX_AGE: ${CHAOXI_DB_CONN_MAX_AGE:-60}
+    CHAOXI_EXTERNAL_HOST: ${CHAOXI_EXTERNAL_HOST:-}
+    CHAOXI_PUBLIC_BASE_URL: ${CHAOXI_PUBLIC_BASE_URL:-}
+    CHAOXI_MEDIA_PUBLIC_BASE_URL: ${CHAOXI_MEDIA_PUBLIC_BASE_URL:-}
+    CHAOXI_SIP_IP: ${CHAOXI_SIP_IP:-}
+    CHAOXI_SIP_PORT: ${CHAOXI_SIP_PORT:-}
+    CHAOXI_WEB_SERVER: gunicorn
+    CHAOXI_WEB_THREADS: ${CHAOXI_WEB_THREADS:-8}
+    CHAOXI_WEB_TIMEOUT: ${CHAOXI_WEB_TIMEOUT:-120}
+  volumes:
+    - chaoxi_config:/var/lib/chaoxi/config
+    - chaoxi_db:/var/lib/chaoxi/db
+    - chaoxi_runtime:/var/lib/chaoxi/runtime
+    - chaoxi_upload:/opt/chaoxi/static/upload
+    - chaoxi_storage:/opt/chaoxi/static/storage
+    - chaoxi_logs:/opt/chaoxi/log
+  ulimits:
+    nofile:
+      soft: 65536
+      hard: 65536
+
+services:
+  analysis:
+    <<: *app
+    command: ["analysis"]
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import os,socket,stat,sys;
+          p=os.environ['CHAOXI_ANALYSIS_SOCKET'];
+          sys.exit(0 if os.path.exists(p) and stat.S_ISSOCK(os.stat(p).st_mode) else 1)"
+      interval: 5s
+      timeout: 3s
+      retries: 24
+      start_period: 30s
+    stop_grace_period: 30s
+
+  web:
+    <<: *app
+    command: ["web"]
+    depends_on:
+      analysis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          python3 -c "import os,socket;
+          socket.create_connection(('127.0.0.1', 10001), 2).close()"
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 30s
+    stop_grace_period: 30s
+
+  postgres:
+    image: postgres:17-alpine
+    profiles: ["pg"]
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${CHAOXI_DB_NAME:-chaoxi_insight}
+      POSTGRES_USER: ${CHAOXI_DB_USER:-chaoxi}
+      POSTGRES_PASSWORD: ${CHAOXI_DB_PASSWORD:-change-me-now}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - chaoxi_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${CHAOXI_DB_USER:-chaoxi} -d ${CHAOXI_DB_NAME:-chaoxi_insight}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  chaoxi_config:
+  chaoxi_db:
+  chaoxi_runtime:
+  chaoxi_upload:
+  chaoxi_storage:
+  chaoxi_logs:
+  chaoxi_pgdata:

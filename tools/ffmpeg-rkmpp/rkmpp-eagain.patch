@@ -1,0 +1,42 @@
+From: cx-ws-vibecam RK3568 adaptation
+Subject: [PATCH] avcodec/rkmppdec: tolerate MPP_ERR_BUFFER_FULL (EAGAIN) when feeding packets
+
+FFmpeg 5.1/7.1's rkmpp decoder turns MPP_ERR_BUFFER_FULL into
+AVERROR(EAGAIN) (-11) inside rkmpp_write_data(), but rkmpp_receive_frame()
+treats any negative return from rkmpp_send_packet() as fatal.  On RK3568
+with librockchip_mpp 1.3.9 this aborts RTSP decoding after a couple of
+packets ("Failed to send packet to decoder (code = -11)").
+
+EAGAIN is a soft backpressure signal: the packet was already handed to (or
+dropped by) MPP, so keep draining output frames instead of failing.  Also
+drop the "keep decoder full" early-return so output frames are retrieved
+even while the input queue is saturated.
+
+Apply to libavcodec/rkmppdec.c of ffmpeg 5.1.9 (or 7.1.x) before building.
+---
+ libavcodec/rkmppdec.c | 12 +++++++-----
+ 1 file changed, 7 insertions(+), 5 deletions(-)
+
+--- a/libavcodec/rkmppdec.c
++++ b/libavcodec/rkmppdec.c
+@@ -516,16 +516,18 @@ static int rkmpp_receive_frame(AVCodecContext *avctx, AVFrame *frame)
+             ret = rkmpp_send_packet(avctx, &pkt);
+             av_packet_unref(&pkt);
+ 
+-            if (ret < 0) {
++            /* MPP_ERR_BUFFER_FULL -> AVERROR(EAGAIN) is a soft backpressure
++             * signal, not a fatal decoder error.  The packet has already been
++             * handed to (or dropped by) MPP, so keep draining output frames. */
++            if (ret < 0 && ret != AVERROR(EAGAIN)) {
+                 av_log(avctx, AV_LOG_ERROR, "Failed to send packet to decoder (code = %d)\n", ret);
+                 return ret;
+             }
+         }
+-
+-        // make sure we keep decoder full
+-        if (freeslots > 1)
+-            return AVERROR(EAGAIN);
+     }
+ 
+     return rkmpp_retrieve_frame(avctx, frame);
+ }

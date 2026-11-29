@@ -1,0 +1,39 @@
+# AMD Ryzen AI MAX+ 395 (ROCm + VAAPI + XDNA NPU)
+# 使用:
+#   docker compose -f docker-compose.yml -f docker-compose.amd.yml up -d --build
+services:
+  analysis:
+    build:
+      args:
+        REQ_FILE: requirements-linux.txt
+        INSTALL_AMD_RUNTIME: "1"
+    devices: &amd-devices
+      - /dev/kfd
+      - /dev/dri
+      - /dev/accel
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    volumes:
+      - /opt/rocm:/opt/rocm:ro
+      - ${CHAOXI_XRT_DIR:-/opt/xilinx/xrt}:/opt/xilinx/xrt:ro
+      - ${CHAOXI_RYZEN_AI_DIR:-/opt/ryzen_ai}:/opt/ryzen_ai:ro
+    environment:
+      XILINX_XRT: /opt/xilinx/xrt
+      LD_LIBRARY_PATH: /opt/rocm/lib:/opt/rocm/lib64:/opt/xilinx/xrt/lib:/opt/ryzen_ai/lib
+  web:
+    build:
+      args:
+        REQ_FILE: requirements-linux.txt
+        INSTALL_AMD_RUNTIME: "1"
+    devices: *amd-devices
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+    volumes:
+      - /opt/rocm:/opt/rocm:ro
+      - ${CHAOXI_XRT_DIR:-/opt/xilinx/xrt}:/opt/xilinx/xrt:ro
+      - ${CHAOXI_RYZEN_AI_DIR:-/opt/ryzen_ai}:/opt/ryzen_ai:ro
+    environment:
+      XILINX_XRT: /opt/xilinx/xrt
+      LD_LIBRARY_PATH: /opt/rocm/lib:/opt/rocm/lib64:/opt/xilinx/xrt/lib:/opt/ryzen_ai/lib

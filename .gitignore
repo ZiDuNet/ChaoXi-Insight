@@ -1,0 +1,77 @@
+# IDE
+.idea/
+.vs/
+.vscode/
+.qoder
+.qtcreator
+.workbuddy
+
+
+# Python
+__pycache__/
+*.pyc
+*$py.class
+*.so
+.Python
+
+# env / build
+venv/*
+.venv/
+.venv-rknn/
+.venv-rai/
+dist/*
+build/*
+.env
+
+# Django
+# runtime artifacts
+.allowed_hosts
+.user_settings
+.license
+/.runtime/
+/tools/ffmpeg/
+/tools/ffmpeg-bin/
+/zlm/bin.*/ffmpeg/
+
+# spec files (PyInstaller build artifacts)
+chaoxi_insight.spec
+
+# uploads / storage
+static/storage/*
+framework/__pycache__/*
+app/__pycache__/*
+app/migrations/__pycache__/*
+app/comms/__pycache__/*
+app/utils/__pycache__/*
+app/views/__pycache__/*
+app/services/__pycache__/*
+app/analysis/__pycache__/*
+app/analysis/engines/__pycache__/*
+app/recording/__pycache__/*
+# logs / docs / external services
+docs/*
+!docs/RK3568_ADAPTATION_CN.md
+log/*
+
+# 安装时生成，含数据库密码
+deploy/ubuntu/db.env
+deploy/linux/chaoxi.env
+deploy/linux/platform.env
+
+# RK3568 本机适配后的 NPU 模型（需要随分支发布）
+!static/upload/weight/*.rknn
+
+# runtime state of the deployed instance (contains live sockets/wal, not source)
+*.sqlite3-wal
+*.sqlite3-shm
+
+# quark 量化副产物
+original-info-signature.txt
+original-model-signature.txt
+quantized_info.csv
+quantized_model.onnx
+*.staged.onnx
+
+# Local DB backups & repair tooling (large, machine-specific)
+/backups/
+/tools/sqlite/

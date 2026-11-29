@@ -1,0 +1,879 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}AI 实时预览 - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_live_ai %}active{% endblock %}
+{% block page_title %}AI 实时预览{% endblock %}
+{% block body_class %}{% if embed %}embed-mode{% endif %}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'lib/css/stream-tree.css' %}?v=20261125-stream18">
+<style>
+.ai-preview-page { display: flex; flex-direction: column; gap: 14px; }
+.ai-preview-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ai-preview-head .title { font-size: 18px; font-weight: 700; color: #1f2937; }
+.ai-preview-head .sub { margin-top: 4px; color: #6b7280; font-size: 12px; line-height: 1.5; }
+.ai-preview-layout { display: grid; grid-template-columns: minmax(0, 1fr) 330px; gap: 14px; align-items: start; }
+.preview-stage-card { background: #0f172a; border: 1px solid #1e293b; border-radius: 13px; overflow: hidden; box-shadow: 0 12px 30px rgba(15,23,42,.16); }
+.preview-stage { position: relative; width: 100%; aspect-ratio: 16 / 9; background: radial-gradient(circle at 50% 35%, #172033, #080d16 72%); overflow: hidden; }
+.preview-player { position: absolute; inset: 0; z-index: 1; }
+.preview-player > div { width: 100% !important; height: 100% !important; }
+.preview-player img { width: 100%; height: 100%; object-fit: contain; display: block; background: #080d16; }
+#previewOverlay { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 3; pointer-events: none; }
+.preview-empty { position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: #94a3b8; background: linear-gradient(180deg, rgba(8,13,22,.18), rgba(8,13,22,.66)); text-align: center; padding: 24px; }
+.preview-empty .orb { width: 58px; height: 58px; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: rgba(22,159,133,.14); border: 1px solid rgba(45,212,191,.26); color: #5eead4; font-size: 25px; box-shadow: 0 0 36px rgba(22,159,133,.16); }
+.preview-empty .empty-title { color: #e2e8f0; font-size: 14px; font-weight: 600; }
+.preview-empty .empty-hint { font-size: 12px; line-height: 1.6; max-width: 420px; }
+.preview-topbar { position: absolute; z-index: 5; top: 10px; left: 10px; right: 10px; display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.preview-status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border-radius: 20px; background: rgba(15,23,42,.72); color: #cbd5e1; border: 1px solid rgba(148,163,184,.24); font-size: 11px; backdrop-filter: blur(8px); }
+.preview-status .dot { width: 7px; height: 7px; border-radius: 50%; background: #64748b; }
+.preview-status.running .dot { background: #34d399; box-shadow: 0 0 0 3px rgba(52,211,153,.16); animation: livePulse 1.4s infinite; }
+.preview-status.waiting_stream .dot { background: #fbbf24; }
+.preview-status.loading_model .dot { background: #38bdf8; animation: livePulse 1.4s infinite; }
+.preview-status.error .dot { background: #f87171; }
+.preview-status.stopped .dot { background: #94a3b8; }
+@keyframes livePulse { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
+.preview-stage-metrics { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.preview-chip { padding: 4px 8px; border-radius: 7px; background: rgba(15,23,42,.7); border: 1px solid rgba(148,163,184,.2); color: #cbd5e1; font-size: 10.5px; backdrop-filter: blur(8px); }
+.preview-chip strong { color: #f8fafc; font-weight: 600; }
+.preview-bottom { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: #111827; color: #cbd5e1; border-top: 1px solid #1f2937; min-height: 46px; }
+.preview-bottom .stream-label { font-size: 12px; font-weight: 600; color: #f1f5f9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-bottom .stream-meta { font-size: 11px; color: #94a3b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.preview-bottom .spacer { flex: 1; }
+.preview-bottom .btn { flex-shrink: 0; }
+.ai-side { display: flex; flex-direction: column; gap: 12px; }
+.ai-card { background: #fff; border: 1px solid #eef2f5; border-radius: 11px; overflow: hidden; }
+.ai-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 13px; border-bottom: 1px solid #f1f5f9; }
+.ai-card-head h3 { margin: 0; font-size: 13px; color: #1f2937; }
+.ai-card-head .tag { font-size: 10px; color: #0e7a65; background: #e6f7f3; border-radius: 9px; padding: 2px 7px; }
+.ai-card-body { padding: 13px; }
+.ai-form-group { margin-bottom: 11px; }
+.ai-form-group:last-child { margin-bottom: 0; }
+.ai-form-label { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 5px; color: #4b5563; font-size: 11.5px; font-weight: 600; }
+.ai-form-label .muted { font-weight: 400; color: #9ca3af; }
+.ai-select { width: 100%; height: 34px; padding: 5px 9px; border: 1px solid #dfe3e8; border-radius: 7px; background: #fff; color: #1f2937; font-size: 12px; outline: none; transition: border-color .15s, box-shadow .15s; }
+.ai-select:focus { border-color: #169F85; box-shadow: 0 0 0 3px rgba(22,159,133,.1); }
+.ai-form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.ai-start-btn { width: 100%; height: 38px; border: none; border-radius: 8px; background: linear-gradient(135deg, #169F85, #0e7a65); color: #fff; font-size: 13px; font-weight: 700; cursor: pointer; box-shadow: 0 5px 14px rgba(22,159,133,.24); transition: transform .15s, opacity .15s; }
+.ai-start-btn:hover { transform: translateY(-1px); }
+.ai-start-btn:disabled { opacity: .5; cursor: not-allowed; transform: none; box-shadow: none; }
+.ai-algorithm-hint { margin-top: 8px; padding: 8px 9px; border-radius: 7px; background: #f8fafc; border: 1px solid #eef2f5; color: #64748b; font-size: 10.5px; line-height: 1.55; min-height: 34px; }
+.ai-note { display: flex; gap: 8px; padding: 9px 10px; border-radius: 8px; background: #fffbeb; border: 1px solid #fde68a; color: #92400e; font-size: 10.5px; line-height: 1.55; }
+.ai-note.info { background: #f0fdfa; border-color: #ccfbf1; color: #0f766e; }
+.ai-metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.ai-metric { background: #f8fafc; border: 1px solid #eef2f5; border-radius: 8px; padding: 9px 10px; }
+.ai-metric .num { color: #1f2937; font-size: 17px; font-weight: 700; line-height: 1.1; }
+.ai-metric .lbl { color: #9ca3af; font-size: 10px; margin-top: 4px; }
+.ai-detection-list { display: flex; flex-direction: column; gap: 5px; max-height: 144px; overflow-y: auto; }
+.ai-detection-item { display: flex; align-items: center; gap: 7px; padding: 5px 7px; border-radius: 6px; background: #f8fafc; font-size: 10.5px; color: #4b5563; }
+.ai-detection-item .swatch { width: 8px; height: 8px; border-radius: 2px; flex-shrink: 0; }
+.ai-detection-item .name { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ai-detection-item .score { color: #0e7a65; font-weight: 600; }
+.ai-empty-mini { color: #9ca3af; font-size: 11px; text-align: center; padding: 12px 4px; }
+@media (max-width: 980px) {
+    .ai-preview-layout { grid-template-columns: 1fr; }
+    .ai-side { display: grid; grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 620px) {
+    .ai-side { grid-template-columns: 1fr; }
+    .preview-bottom { flex-wrap: wrap; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ai-preview-page">
+    <div class="ai-preview-head">
+        <div>
+            <div class="title">AI 实时预览</div>
+            <div class="sub">选择摄像头和算法，直接在画面上查看检测结果。预览按需抽帧，不写入报警，也不会替代正式布控分析。</div>
+        </div>
+        <div style="display:flex;gap:8px">
+            <a class="btn" href="/stream/index">← 视频管理</a>
+            <a class="btn" href="/control/index">布控管理</a>
+        </div>
+    </div>
+
+    <div class="ai-preview-layout">
+        <div>
+            <div class="preview-stage-card">
+                <div class="preview-stage" id="previewStage">
+                    <div class="preview-player" id="previewPlayer">
+                        <img id="previewStreamImg" alt="AI 实时预览" style="display:none" />
+                    </div>
+                    <canvas id="previewOverlay" hidden></canvas>
+                    <div class="preview-topbar">
+                        <span class="preview-status stopped" id="previewStatus"><span class="dot"></span><span id="previewStatusText">未开始</span></span>
+                        <div class="preview-stage-metrics">
+                            <span class="preview-chip">推理 <strong id="chipLatency">--</strong></span>
+                            <span class="preview-chip">目标 <strong id="chipCount">0</strong></span>
+                            <span class="preview-chip">编码 <strong id="chipEncoder">--</strong></span>
+                            <span class="preview-chip">解码 <strong id="chipDecoder">--</strong></span>
+                            <span class="preview-chip">剩余 <strong id="chipRemaining">--</strong></span>
+                        </div>
+                    </div>
+                    <div class="preview-empty" id="previewEmpty">
+                        <div class="orb">◎</div>
+                        <div class="empty-title" id="previewEmptyTitle">选择摄像头与算法后开始预览</div>
+                        <div class="empty-hint" id="previewEmptyHint">画面由服务端解码并与检测框合成后输出，检测按设定帧率运行。</div>
+                    </div>
+                </div>
+                <div class="preview-bottom">
+                    <div style="min-width:0;flex:1">
+                        <div class="stream-label" id="activeStreamName">未选择摄像头</div>
+                        <div class="stream-meta" id="activeStreamMeta">等待开始</div>
+                    </div>
+                    <button class="btn btn-sm" id="stopPreviewBtn" onclick="stopPreview()" disabled>停止预览</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="ai-side">
+            <div class="ai-card">
+                <div class="ai-card-head"><h3>预览设置</h3><span class="tag">按需运行</span></div>
+                <div class="ai-card-body">
+                    <div class="ai-form-group">
+                        <label class="ai-form-label">摄像头 <span class="muted" id="cameraStateText">加载中</span></label>
+                        <select class="ai-select" id="previewCamera" onchange="onCameraChange()"></select>
+                    </div>
+                    <div class="ai-form-group">
+                        <label class="ai-form-label">检测算法</label>
+                        <select class="ai-select" id="previewAlgorithm" onchange="onAlgorithmChange()"></select>
+                        <div class="ai-algorithm-hint" id="algorithmHint">选择算法后显示模型信息</div>
+                    </div>
+                    <div class="ai-form-group ai-form-row">
+                        <div>
+                            <label class="ai-form-label">抽帧频率</label>
+                            <select class="ai-select" id="previewFps">
+                                <option value="5">5 FPS · 最省资源</option>
+                                <option value="10" selected>10 FPS · 推荐</option>
+                                <option value="15">15 FPS · 流畅</option>
+                                <option value="20">20 FPS · 高负载</option>
+                                <option value="25">25 FPS · 最高（持续占用推理算力）</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="ai-form-label">自动停止</label>
+                            <select class="ai-select" id="previewDuration">
+                                <option value="120">2 分钟</option>
+                                <option value="300" selected>5 分钟</option>
+                                <option value="600">10 分钟</option>
+                                <option value="1800">30 分钟</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="ai-form-group">
+                        <button class="ai-start-btn" id="startPreviewBtn" onclick="startPreview()" disabled>开始 AI 预览</button>
+                    </div>
+                    <div class="ai-note info">
+                        画面按摄像头原帧率播放，检测按设定帧率运行，结果直接画在画面上。预览不触发报警和通知。
+                    </div>
+                </div>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-head"><h3>实时指标</h3><span class="tag" id="modelDeviceTag">--</span></div>
+                <div class="ai-card-body">
+                    <div class="ai-metrics">
+                        <div class="ai-metric"><div class="num" id="metricFps">--</div><div class="lbl">画面/检测帧率</div></div>
+                        <div class="ai-metric"><div class="num" id="metricLatency">--</div><div class="lbl">推理耗时</div></div>
+                        <div class="ai-metric"><div class="num" id="metricCount">0</div><div class="lbl">当前目标</div></div>
+                        <div class="ai-metric"><div class="num" id="metricRemaining">--</div><div class="lbl">剩余时间</div></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="ai-card">
+                <div class="ai-card-head"><h3>当前检测</h3><span class="tag" id="detectionTag">0 个</span></div>
+                <div class="ai-card-body">
+                    <div class="ai-detection-list" id="detectionList">
+                        <div class="ai-empty-mini">开始预览后显示检测目标</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+var g_options = null;
+var g_streamsById = {};
+var g_session = null;
+var g_player = null;
+var g_pollTimer = null;
+var g_previewWatchdog = null;
+var g_lastFrameAt = 0;
+var g_lastServerSeq = -1;
+var g_raf = null;
+var g_latest = null;
+var g_lastDrawAt = 0;
+var g_pollFailures = 0;
+var g_preselectedStreamId = Number({{ preselected_stream_id|default:0 }});
+var g_colors = ['#22c55e','#38bdf8','#f59e0b','#f472b6','#a78bfa','#fb7185','#2dd4bf','#facc15','#60a5fa','#c084fc'];
+
+function loadPreviewOptions() {
+    Api.get('/stream/openPreviewOptions').then(function(res) {
+        if (!res || res.code !== 1000) {
+            showToast((res && res.msg) || '预览配置加载失败', 'error');
+            setStatus('error', '配置加载失败');
+            return;
+        }
+        g_options = res.data || {};
+        renderCameraOptions();
+        renderAlgorithmOptions();
+        document.getElementById('startPreviewBtn').disabled = !g_options.models.length && !g_options.business_algorithms.length;
+    }).catch(function() {
+        showToast('预览配置加载失败', 'error');
+        setStatus('error', '配置加载失败');
+    });
+}
+
+function renderCameraOptions() {
+    var select = document.getElementById('previewCamera');
+    var streams = (g_options && g_options.streams) || [];
+    g_streamsById = {};
+    if (!streams.length) {
+        select.innerHTML = '<option value="">暂无摄像头</option>';
+        document.getElementById('cameraStateText').textContent = '暂无';
+        return;
+    }
+    var groups = {};
+    streams.forEach(function(stream) {
+        g_streamsById[stream.id] = stream;
+        var key = stream.camera_group_id ? ('g' + stream.camera_group_id) : 'none';
+        if (!groups[key]) groups[key] = {name: stream.camera_group_name || '未分组', items: []};
+        groups[key].items.push(stream);
+    });
+    var html = '';
+    Object.keys(groups).forEach(function(key) {
+        html += '<optgroup label="' + escapeHtml(groups[key].name) + '">';
+        groups[key].items.forEach(function(stream) {
+            var online = Number(stream.forward_state || 0) === 1;
+            html += '<option value="' + stream.id + '">' + (online ? '● ' : '○ ') + escapeHtml(stream.name) + '</option>';
+        });
+        html += '</optgroup>';
+    });
+    select.innerHTML = html;
+    var selected = g_preselectedStreamId && g_streamsById[g_preselectedStreamId]
+        ? String(g_preselectedStreamId)
+        : (streams.find(function(item) { return Number(item.forward_state || 0) === 1; }) || streams[0]).id;
+    select.value = String(selected);
+    onCameraChange();
+}
+
+function renderAlgorithmOptions() {
+    var select = document.getElementById('previewAlgorithm');
+    var models = (g_options && g_options.models) || [];
+    var business = (g_options && g_options.business_algorithms) || [];
+    var html = '';
+    if (models.length) {
+        html += '<optgroup label="检测模型">';
+        models.forEach(function(item) {
+            html += '<option value="' + escapeHtml(item.value) + '">' + escapeHtml(item.name) + '</option>';
+        });
+        html += '</optgroup>';
+    }
+    if (business.length) {
+        html += '<optgroup label="业务算法">';
+        business.forEach(function(item) {
+            html += '<option value="' + escapeHtml(item.value) + '">' + escapeHtml(item.name) + '</option>';
+        });
+        html += '</optgroup>';
+    }
+    if (!html) html = '<option value="">暂无可用检测算法</option>';
+    select.innerHTML = html;
+    onAlgorithmChange();
+}
+
+function selectedAlgorithm() {
+    var value = document.getElementById('previewAlgorithm').value;
+    var all = ((g_options && g_options.models) || []).concat((g_options && g_options.business_algorithms) || []);
+    return all.find(function(item) { return item.value === value; }) || null;
+}
+
+function onCameraChange() {
+    var stream = g_streamsById[document.getElementById('previewCamera').value];
+    if (!stream) return;
+    document.getElementById('cameraStateText').textContent = Number(stream.forward_state || 0) === 1 ? '在线/转发中' : '未转发';
+    document.getElementById('activeStreamName').textContent = stream.name || stream.code;
+    var meta = [];
+    if (stream.camera_group_name) meta.push(stream.camera_group_name);
+    if (stream.code) meta.push(stream.code);
+    if (Number(stream.forward_state || 0) !== 1) meta.push('开始预览时将自动尝试拉流');
+    document.getElementById('activeStreamMeta').textContent = meta.join(' · ') || '等待开始';
+}
+
+function onAlgorithmChange() {
+    var algorithm = selectedAlgorithm();
+    var hint = document.getElementById('algorithmHint');
+    if (!algorithm) {
+        hint.textContent = '暂无可用检测算法，请先在小模型管理中上传并启用模型。';
+        document.getElementById('modelDeviceTag').textContent = '--';
+        return;
+    }
+    var parts = [algorithm.task_name || algorithm.task_type || '目标检测'];
+    parts.push(algorithm.engine || '--');
+    parts.push(algorithm.device_name || algorithm.device || '--');
+    if (algorithm.labels && algorithm.labels.length) {
+        parts.push('类别：' + algorithm.labels.slice(0, 6).join('、') + (algorithm.labels.length > 6 ? '…' : ''));
+    }
+    hint.textContent = parts.join(' · ');
+    document.getElementById('modelDeviceTag').textContent = algorithm.device_name || algorithm.device || '--';
+}
+
+function setStatus(status, text) {
+    var badge = document.getElementById('previewStatus');
+    badge.className = 'preview-status ' + status;
+    document.getElementById('previewStatusText').textContent = text;
+}
+
+function setEmptyState(title, hint, visible) {
+    var box = document.getElementById('previewEmpty');
+    box.style.display = visible ? 'flex' : 'none';
+    if (title) document.getElementById('previewEmptyTitle').textContent = title;
+    if (hint) document.getElementById('previewEmptyHint').textContent = hint;
+}
+
+function startPreview() {
+    if (g_session) {
+        showToast('请先停止当前预览', 'warning');
+        return;
+    }
+    var streamId = Number(document.getElementById('previewCamera').value || 0);
+    var algorithm = document.getElementById('previewAlgorithm').value;
+    if (!streamId) { showToast('请选择摄像头', 'warning'); return; }
+    if (!algorithm) { showToast('请选择检测算法', 'warning'); return; }
+    g_pollFailures = 0;
+    g_latest = null;
+    var button = document.getElementById('startPreviewBtn');
+    button.disabled = true;
+    button.textContent = '正在启动...';
+    setStatus('waiting_stream', '正在打开视频流');
+    setEmptyState('正在启动 AI 预览', '正在打开摄像头并加载检测模型，首次加载可能需要几秒。', true);
+    Api.post('/stream/openPreviewStart', {
+        stream_id: streamId,
+        algorithm: algorithm,
+        fps: document.getElementById('previewFps').value,
+        duration: document.getElementById('previewDuration').value
+    }).then(function(res) {
+        if (!res || res.code !== 1000) {
+            throw new Error((res && res.msg) || '启动失败');
+        }
+        g_session = res.data || {};
+        g_latest = null;
+        document.getElementById('stopPreviewBtn').disabled = false;
+        button.textContent = 'AI 预览运行中';
+        document.getElementById('activeStreamName').textContent = (g_session.stream && g_session.stream.name) || '实时预览';
+        document.getElementById('activeStreamMeta').textContent = '正在加载检测结果';
+        createPreviewPlayer();
+        schedulePoll(0);
+        showToast(res.msg || '实时预览已启动', 'success');
+    }).catch(function(error) {
+        setStatus('error', '启动失败');
+        setEmptyState('预览启动失败', error.message || '请检查摄像头在线状态和模型文件。', true);
+        showToast(error.message || '启动失败', 'error');
+        button.disabled = false;
+    }).finally(function() {
+        if (!g_session) button.textContent = '开始 AI 预览';
+    });
+}
+
+var EASY_PLAYER_SRC = '/static/lib/easyPlayer/js/easyplayer-pro.js';
+var g_easyLoading = null;
+var g_playerMode = '';
+
+function createPreviewPlayer() {
+    destroyPlayer();
+    g_lastFrameAt = Date.now();
+    g_lastServerSeq = -1;
+    var play = (g_session && g_session.play) || {};
+    var publish = (g_session && g_session.publish) || {};
+    var mode = play.mode || publish.mode || 'mjpeg';
+    g_playerMode = mode;
+    if (mode === 'h264' && play.url) {
+        createH264Player(play);
+    } else {
+        createMjpegPlayer();
+    }
+}
+
+function ensureEasyPlayer() {
+    if (window.EasyPlayerPro) return Promise.resolve();
+    if (g_easyLoading) return g_easyLoading;
+    g_easyLoading = new Promise(function(resolve, reject) {
+        var script = document.createElement('script');
+        script.src = EASY_PLAYER_SRC;
+        script.onload = function() { resolve(); };
+        script.onerror = function() {
+            g_easyLoading = null;
+            reject(new Error('播放器脚本加载失败'));
+        };
+        document.head.appendChild(script);
+    });
+    return g_easyLoading;
+}
+
+function pickPlayUrl(play) {
+    var protocol = (document.body.getAttribute('data-default-protocol') || 'auto');
+    var byProtocol = {
+        ws_mp4: play.wsMp4Url, http_mp4: play.httpMp4Url,
+        ws_flv: play.wsFlvUrl, http_flv: play.httpFlvUrl
+    };
+    return byProtocol[protocol] || play.url || play.wsMp4Url || play.httpMp4Url
+        || play.wsFlvUrl || play.httpFlvUrl || '';
+}
+
+function createH264Player(play) {
+    var container = document.getElementById('previewPlayer');
+    container.innerHTML = '<div id="previewVideoBox" style="position:absolute;inset:0;background:#000"></div>';
+    setStatus('waiting_stream', '视频流连接中');
+    setEmptyState('正在连接 H.264 预览流', '服务端编码后经 ZLM 推流，通常 1~2 秒内出画面。', true);
+    ensureEasyPlayer().then(function() {
+        if (!g_session || g_playerMode !== 'h264') return;
+        var box = document.getElementById('previewVideoBox');
+        if (!box) return;
+        var url = pickPlayUrl(play);
+        if (!url) { fallbackToMjpeg('没有可用的 H.264 播放地址，已回退 MJPEG'); return; }
+        try {
+            g_player = new EasyPlayerPro({
+                container: box,
+                videoBuffer: 0.3,
+                decoder: '/static/lib/easyPlayer/js/decoder-pro.js',
+                isResize: true,
+                loadingText: '加载中',
+                debug: false,
+                useMSE: true,
+                useWCS: false,
+                hasAudio: false,
+                isNotMute: false,
+                showBandwidth: false,
+                operateBtns: { fullscreen: false, screenshot: false, play: false, audio: false, ptz: false },
+                timeout: 30,
+                loadingTimeout: 30,
+                heartTimeout: 30,
+                loadingTimeoutReplay: false,
+                heartTimeoutReplay: false,
+                widthOrHeightChangeReplay: false,
+                forceNoOffscreen: true,
+                replayShowLoadingIcon: false
+            });
+            var created = g_player;
+            var panel = box.querySelector('.easyplayer-performance-panel');
+            if (panel && panel.parentNode) panel.parentNode.removeChild(panel);
+            var playing = created.play(url);
+            if (playing && typeof playing.catch === 'function') {
+                playing.catch(function() { /* 起播失败由看门狗处理 */ });
+            }
+            [0, 200, 600, 1500].forEach(function(ms) {
+                setTimeout(function() { pinPreviewVideo(document.querySelector('#previewPlayer video')); }, ms);
+            });
+        } catch (error) {
+            fallbackToMjpeg('H.264 播放器初始化失败，已回退 MJPEG');
+            return;
+        }
+        var lastTime = -1;
+        var lastProgressAt = Date.now();
+        g_previewWatchdog = setInterval(function() {
+            if (!g_session || g_playerMode !== 'h264') return;
+            var video = document.querySelector('#previewPlayer video');
+            if (!video) return;
+            pinPreviewVideo(video);
+            if (video.currentTime !== lastTime && video.readyState >= 2) {
+                lastTime = video.currentTime;
+                lastProgressAt = Date.now();
+                g_lastFrameAt = Date.now();
+                setEmptyState('', '', false);
+                setStatus('running', '实时检测中');
+                if (video.videoWidth && video.videoHeight) {
+                    applyStageAspect(video.videoWidth, video.videoHeight);
+                }
+            } else if (Date.now() - lastProgressAt > 12000) {
+                lastProgressAt = Date.now();
+                fallbackToMjpeg('H.264 画面中断，已回退 MJPEG');
+            }
+        }, 1500);
+    }).catch(function() {
+        fallbackToMjpeg('播放器脚本加载失败，已回退 MJPEG');
+    });
+}
+
+function pinPreviewVideo(video) {
+    if (!video || !video.style) return;
+    var want = {
+        position: 'absolute', left: '0px', top: '0px',
+        width: '100%', height: '100%', padding: '0px', margin: '0px',
+        border: '0px', transform: 'none', 'object-fit': 'contain', background: '#000'
+    };
+    Object.keys(want).forEach(function(key) {
+        try { video.style.setProperty(key, want[key], 'important'); } catch (e) {}
+    });
+}
+
+function createMjpegPlayer() {
+    g_playerMode = 'mjpeg';
+    var container = document.getElementById('previewPlayer');
+    container.innerHTML = '<img id="previewStreamImg" alt="AI 实时预览" style="display:none" />';
+    var img = document.getElementById('previewStreamImg');
+    img.onerror = function() {
+        img.style.display = 'none';   // 无帧时不显示破图占位
+        setStatus('waiting_stream', '画面重连中');
+        setEmptyState('正在重连画面', '检测流暂时中断，正在自动恢复。', true);
+        setTimeout(function() {
+            if (g_session && g_session.session_id) {
+                var current = document.getElementById('previewStreamImg');
+                if (current !== img) return;
+                img.src = previewStreamUrl(g_session.session_id, true);
+            }
+        }, 1200);
+    };
+    img.onload = function() {
+        g_lastFrameAt = Date.now();
+        img.style.display = 'block';  // 首帧到齐再显示，避免白屏/破图闪一下
+        setEmptyState('', '', false);
+        if (img.naturalWidth && img.naturalHeight) {
+            applyStageAspect(img.naturalWidth, img.naturalHeight);
+        }
+    };
+    img.src = previewStreamUrl(g_session.session_id, false);
+    setStatus('waiting_stream', '视频流连接中');
+    g_previewWatchdog = setInterval(function () {
+        if (!g_session || !g_session.session_id) return;
+        var current = document.getElementById('previewStreamImg');
+        if (!current || current !== img) return;
+        if (Date.now() - g_lastFrameAt < 10000) return;
+        g_lastFrameAt = Date.now();
+        setStatus('waiting_stream', '画面重连中');
+        current.src = previewStreamUrl(g_session.session_id, true);
+    }, 4000);
+}
+
+function fallbackToMjpeg(reason) {
+    if (!g_session || g_playerMode === 'mjpeg') return;
+    g_playerMode = 'mjpeg';
+    if (g_session.play) g_session.play.mode = 'mjpeg';
+    createMjpegPlayer();
+    if (reason) showToast(reason, 'warning');
+}
+
+function previewStreamUrl(sessionId, cacheBust) {
+    var url = '/stream/openPreviewStream?session_id=' + encodeURIComponent(sessionId);
+    return cacheBust ? (url + '&_t=' + Date.now()) : url;
+}
+
+function destroyPlayer() {
+    if (g_previewWatchdog) { clearInterval(g_previewWatchdog); g_previewWatchdog = null; }
+    var img = document.getElementById('previewStreamImg');
+    if (img) {
+        img.onload = null;
+        img.onerror = null;
+        img.src = '';
+    }
+    if (g_player && typeof g_player.destroy === 'function') {
+        try {
+            var destroyed = g_player.destroy();
+            if (destroyed && typeof destroyed.catch === 'function') {
+                destroyed.catch(function() {});
+            }
+        } catch (error) {}
+    }
+    g_player = null;
+    var container = document.getElementById('previewPlayer');
+    if (container) container.innerHTML = '';
+}
+
+function schedulePoll(delay) {
+    clearTimeout(g_pollTimer);
+    g_pollTimer = setTimeout(pollPreview, delay === undefined ? 500 : delay);
+}
+
+function pollPreview() {
+    if (!g_session || !g_session.session_id) return;
+    Api.get('/stream/openPreviewPoll', { session_id: g_session.session_id }).then(function(res) {
+        if (!res || res.code !== 1000 || !res.data) {
+            endPreviewLocal(res && res.msg ? res.msg : '预览已结束');
+            return;
+        }
+        var data = res.data;
+        // MJPEG 的 <img> 只在流结束时触发 onload，不能当心跳；
+        // 用服务端帧序号判断是否真的卡住，否则会每 10 秒误重连一次。
+        if (data.seq !== g_lastServerSeq) {
+            g_lastServerSeq = data.seq;
+            g_lastFrameAt = Date.now();
+        }
+        g_pollFailures = 0;
+        g_latest = data;
+        updatePreviewMetrics(data);
+        var serverMode = (data.publish && data.publish.mode) || 'mjpeg';
+        if (serverMode !== g_playerMode) {
+            if (g_session) {
+                g_session.publish = data.publish || {};
+                g_session.play = g_session.play || {};
+                if (serverMode === 'mjpeg') g_session.play.mode = 'mjpeg';
+            }
+            if (serverMode === 'h264' && g_session && g_session.play && g_session.play.url) {
+                createPreviewPlayer();
+            } else if (serverMode === 'mjpeg') {
+                createMjpegPlayer();
+            }
+        }
+        if (data.status === 'error') {
+            var errorMessage = data.message || '请检查模型文件和推理设备。';
+            setStatus('error', '推理异常');
+            setEmptyState('推理异常', errorMessage, true);
+            showToast(errorMessage, 'error');
+            stopPreview(false, errorMessage, 'error');
+            return;
+        }
+        if (data.status === 'waiting_stream' || data.status === 'starting') {
+            setStatus('waiting_stream', '等待视频流');
+            setEmptyState('正在连接视频流', data.message || '请确认摄像头在线或已开启转发。', true);
+        } else if (data.status === 'loading_model') {
+            setStatus('loading_model', '加载模型');
+            // 画面已经在推流，只是检测结果还没出来；不要用遮罩盖住视频。
+            setEmptyState('', '', false);
+        } else if (data.status === 'running') {
+            setStatus('running', '实时检测中');
+            setEmptyState('', '', false);
+            applyStageAspect(data.width, data.height);
+        } else if (data.status === 'stopped') {
+            endPreviewLocal('预览已结束');
+            return;
+        }
+        schedulePoll(600);
+    }).catch(function() {
+        g_pollFailures += 1;
+        if (g_pollFailures >= 4) {
+            stopPreview(false, '网络连接中断，预览已停止', 'error');
+            return;
+        }
+        setStatus('waiting_stream', '网络抖动，重试中');
+        schedulePoll(1200);
+    });
+}
+
+function applyStageAspect(width, height) {
+    if (!width || !height) return;
+    var stage = document.getElementById('previewStage');
+    var ratio = width + ' / ' + height;
+    if (stage.dataset.ratio !== ratio) {
+        stage.dataset.ratio = ratio;
+        stage.style.aspectRatio = ratio;
+    }
+}
+
+function updatePreviewMetrics(data) {
+    var detFps = data.detect_fps || data.fps || 0;
+    var streamFps = data.stream_fps || 0;
+    document.getElementById('metricFps').textContent = detFps
+        ? (streamFps ? streamFps + ' / ' + detFps : detFps + ' FPS')
+        : '--';
+    document.getElementById('metricLatency').textContent = data.inference_ms != null ? (data.inference_ms + ' ms') : '--';
+    document.getElementById('metricCount').textContent = data.detection_count || 0;
+    document.getElementById('metricRemaining').textContent = formatRemaining(data.expires_in);
+    document.getElementById('chipLatency').textContent = data.inference_ms != null ? (data.inference_ms + ' ms') : '--';
+    document.getElementById('chipCount').textContent = data.detection_count || 0;
+    var publish = data.publish || {};
+    var encoderNames = { nvenc: 'NVENC', vaapi: 'VAAPI', qsv: 'QSV', amf: 'AMF', rkmpp: 'RKMPP', x264: 'x264', mjpeg: 'MJPEG' };
+    document.getElementById('chipEncoder').textContent = publish.mode === 'h264'
+        ? (encoderNames[publish.encoder] || publish.encoder || 'H.264')
+        : 'MJPEG';
+    var decoder = data.decoder || {};
+    var decoderLabel = decoder.decoder_active || decoder.decoder_resolved || '--';
+    var decoderNames = { cuda: 'CUDA', vaapi: 'VAAPI', cpu: 'CPU', opencv: 'OpenCV', vulkan: 'Vulkan' };
+    if (decoder.decoder_fallback) decoderLabel = 'CPU 回退';
+    document.getElementById('chipDecoder').textContent = decoderNames[decoderLabel] || decoderLabel;
+    document.getElementById('chipRemaining').textContent = formatRemaining(data.expires_in);
+    document.getElementById('detectionTag').textContent = (data.detection_count || 0) + ' 个';
+    renderDetectionList(data.detections || []);
+}
+
+function formatRemaining(seconds) {
+    if (seconds === null || seconds === undefined) return '--';
+    seconds = Math.max(0, Number(seconds));
+    var minutes = Math.floor(seconds / 60);
+    var rest = Math.floor(seconds % 60);
+    return minutes + ':' + String(rest).padStart(2, '0');
+}
+
+function renderDetectionList(detections) {
+    var list = document.getElementById('detectionList');
+    if (!detections.length) {
+        list.innerHTML = '<div class="ai-empty-mini">当前画面未检测到目标</div>';
+        return;
+    }
+    var counts = {};
+    detections.forEach(function(item) {
+        var key = item.label || 'object';
+        if (!counts[key]) counts[key] = {count: 0, score: 0};
+        counts[key].count += 1;
+        counts[key].score = Math.max(counts[key].score, Number(item.score || 0));
+    });
+    list.innerHTML = Object.keys(counts).slice(0, 12).map(function(label) {
+        var info = counts[label];
+        return '<div class="ai-detection-item">'
+            + '<span class="swatch" style="background:' + colorForLabel(label) + '"></span>'
+            + '<span class="name">' + escapeHtml(label) + ' × ' + info.count + '</span>'
+            + '<span class="score">' + (info.score * 100).toFixed(0) + '%</span>'
+            + '</div>';
+    }).join('');
+}
+
+function colorForLabel(label) {
+    var hash = 0;
+    for (var i = 0; i < label.length; i++) hash = ((hash << 5) - hash + label.charCodeAt(i)) | 0;
+    return g_colors[Math.abs(hash) % g_colors.length];
+}
+
+function drawOverlay(timestamp) {
+    g_raf = requestAnimationFrame(drawOverlay);
+    // Boxes are baked into the MJPEG frames by the inference service, so the
+    // overlay canvas stays empty; drawing here would add a second, lagging copy.
+    if (document.getElementById('previewOverlay').hidden) return;
+    if (!g_latest || g_latest.status !== 'running' || timestamp - g_lastDrawAt < 45) return;
+    g_lastDrawAt = timestamp;
+    var canvas = document.getElementById('previewOverlay');
+    var stage = document.getElementById('previewStage');
+    var width = stage.clientWidth;
+    var height = stage.clientHeight;
+    var dpr = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * dpr) || canvas.height !== Math.round(height * dpr)) {
+        canvas.width = Math.round(width * dpr);
+        canvas.height = Math.round(height * dpr);
+    }
+    var ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    var sourceWidth = Number(g_latest.width || 0);
+    var sourceHeight = Number(g_latest.height || 0);
+    if (!sourceWidth || !sourceHeight) return;
+    var scale = Math.min(width / sourceWidth, height / sourceHeight);
+    var contentWidth = sourceWidth * scale;
+    var contentHeight = sourceHeight * scale;
+    var offsetX = (width - contentWidth) / 2;
+    var offsetY = (height - contentHeight) / 2;
+    (g_latest.detections || []).slice(0, 100).forEach(function(item) {
+        var box = item.box || [];
+        if (box.length !== 4) return;
+        var x = offsetX + box[0] * contentWidth;
+        var y = offsetY + box[1] * contentHeight;
+        var w = Math.max(1, (box[2] - box[0]) * contentWidth);
+        var h = Math.max(1, (box[3] - box[1]) * contentHeight);
+        var color = colorForLabel(item.label || 'object');
+        if (item.mask && item.mask.length >= 3) {
+            ctx.beginPath();
+            item.mask.forEach(function(point, index) {
+                var px = offsetX + point[0] * contentWidth;
+                var py = offsetY + point[1] * contentHeight;
+                if (index === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            });
+            ctx.closePath();
+            ctx.fillStyle = hexToRgba(color, .16);
+            ctx.fill();
+        }
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = color;
+        ctx.strokeRect(x, y, w, h);
+        var label = (item.label || 'object') + ' ' + Math.round(Number(item.score || 0) * 100) + '%';
+        ctx.font = '600 11px ui-sans-serif, system-ui, sans-serif';
+        var textWidth = ctx.measureText(label).width;
+        var labelY = Math.max(offsetY + 2, y - 20);
+        ctx.fillStyle = hexToRgba(color, .9);
+        ctx.fillRect(x, labelY, textWidth + 10, 18);
+        ctx.fillStyle = '#fff';
+        ctx.fillText(label, x + 5, labelY + 13);
+        if (item.keypoints) {
+            item.keypoints.forEach(function(point) {
+                if (point.length < 2) return;
+                var px = offsetX + point[0] * contentWidth;
+                var py = offsetY + point[1] * contentHeight;
+                ctx.beginPath();
+                ctx.arc(px, py, 2.4, 0, Math.PI * 2);
+                ctx.fillStyle = color;
+                ctx.fill();
+            });
+        }
+    });
+}
+
+function hexToRgba(hex, alpha) {
+    var value = hex.replace('#', '');
+    if (value.length === 3) value = value.split('').map(function(ch) { return ch + ch; }).join('');
+    var number = parseInt(value, 16);
+    return 'rgba(' + ((number >> 16) & 255) + ',' + ((number >> 8) & 255) + ',' + (number & 255) + ',' + alpha + ')';
+}
+
+function stopPreview(showMessage, finalMessage, finalStatus) {
+    var sessionId = g_session && g_session.session_id;
+    if (!sessionId) {
+        endPreviewLocal(finalMessage, finalStatus);
+        return;
+    }
+    Api.post('/stream/openPreviewStop', { session_id: sessionId }).then(function(res) {
+        if (showMessage !== false) showToast(res.msg || '预览已停止', res.code === 1000 ? 'success' : 'warning');
+    }).finally(function() {
+        endPreviewLocal(finalMessage, finalStatus);
+    });
+}
+
+function endPreviewLocal(message, finalStatus) {
+    clearTimeout(g_pollTimer);
+    g_pollTimer = null;
+    g_session = null;
+    g_latest = null;
+    g_pollFailures = 0;
+    destroyPlayer();
+    document.getElementById('startPreviewBtn').disabled = !g_options || (!g_options.models.length && !g_options.business_algorithms.length);
+    document.getElementById('startPreviewBtn').textContent = '开始 AI 预览';
+    document.getElementById('stopPreviewBtn').disabled = true;
+    var status = finalStatus === 'error' ? 'error' : 'stopped';
+    setStatus(status, status === 'error' ? '预览异常结束' : '已停止');
+    setEmptyState(status === 'error' ? '预览异常结束' : '预览已停止',
+        message || '选择摄像头与算法后可重新开始。', true);
+    document.getElementById('metricFps').textContent = '--';
+    document.getElementById('metricLatency').textContent = '--';
+    document.getElementById('metricCount').textContent = '0';
+    document.getElementById('metricRemaining').textContent = '--';
+    document.getElementById('chipLatency').textContent = '--';
+    document.getElementById('chipCount').textContent = '0';
+    document.getElementById('chipEncoder').textContent = '--';
+    document.getElementById('chipDecoder').textContent = '--';
+    document.getElementById('chipRemaining').textContent = '--';
+    document.getElementById('detectionTag').textContent = '0 个';
+    document.getElementById('detectionList').innerHTML = '<div class="ai-empty-mini">开始预览后显示检测目标</div>';
+    var canvas = document.getElementById('previewOverlay');
+    if (canvas) {
+        var ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+}
+
+function sendStopOnLeave() {
+    if (!g_session || !g_session.session_id) return;
+    var payload = JSON.stringify({session_id: g_session.session_id});
+    try {
+        if (navigator.sendBeacon) {
+            var blob = new Blob([payload], {type: 'application/json'});
+            if (navigator.sendBeacon('/stream/openPreviewStop', blob)) return;
+        }
+    } catch (error) {}
+    try {
+        fetch('/stream/openPreviewStop', {
+            method: 'POST',
+            credentials: 'same-origin',
+            keepalive: true,
+            headers: Object.assign({'Content-Type': 'application/json'}, csrfHeaders()),
+            body: payload
+        });
+    } catch (error) {}
+}
+// pagehide covers tab close, mobile app switch and navigation; the server also
+// expires sessions with no poll for 75s, so a crash still releases the camera.
+window.addEventListener('pagehide', sendStopOnLeave);
+window.addEventListener('beforeunload', sendStopOnLeave);
+
+loadPreviewOptions();
+g_raf = requestAnimationFrame(drawOverlay);
+</script>
+{% endblock %}

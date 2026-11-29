@@ -1,0 +1,29 @@
+# Rockchip RK3568/RK3588 (RKNN + MPP)
+# 使用:
+#   docker compose -f docker-compose.yml -f docker-compose.rockchip.yml up -d --build
+#
+# 板载 MPP/RKNN 驱动与 /dev/video* 节点版本差异很大，这里直接共享宿主 /dev；
+# 仅建议在专用一体机上使用。
+services:
+  analysis:
+    build:
+      args:
+        BASE_IMAGE: python:3.11-slim-bookworm
+        REQ_FILE: requirements-linux-arm64.txt
+    volumes:
+      - /dev:/dev
+      - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"
+  web:
+    build:
+      args:
+        BASE_IMAGE: python:3.11-slim-bookworm
+        REQ_FILE: requirements-linux-arm64.txt
+    volumes:
+      - /dev:/dev
+      - /usr/lib/librknnrt.so:/usr/lib/librknnrt.so:ro
+    group_add:
+      - "${VIDEO_GID:-44}"
+      - "${RENDER_GID:-109}"

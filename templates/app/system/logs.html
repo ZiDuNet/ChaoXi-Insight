@@ -1,0 +1,144 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}运行日志 - {{ settings.site_title|default:settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_logs %}active{% endblock %}
+{% block page_title %}运行日志{% endblock %}
+
+{% block extra_head %}
+<style>
+.log-toolbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:12px; }
+.log-chips { display:flex; gap:6px; flex-wrap:wrap; }
+.log-chip { border:1px solid #e2e8f0; background:#fff; color:#475569; border-radius:999px; padding:5px 12px; font-size:12px; cursor:pointer; }
+.log-chip.active { border-color:#169F85; background:#ecfdf5; color:#0f766e; font-weight:600; }
+.log-input { border:1px solid #e2e8f0; border-radius:8px; padding:6px 10px; font-size:12px; outline:none; }
+.log-input:focus { border-color:#169F85; }
+.log-panel { background:#0b1220; border-radius:10px; padding:12px 14px; height:calc(100vh - 250px); overflow:auto; }
+.log-line { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; line-height:1.55; color:#cbd5e1; white-space:pre-wrap; word-break:break-all; }
+.log-line .ts { color:#64748b; }
+.log-line.err { color:#fca5a5; }
+.log-line.warn { color:#fcd34d; }
+.log-empty { color:#64748b; font-size:13px; text-align:center; padding:30px 0; }
+.log-meta { font-size:12px; color:#64748b; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-head">
+    <div class="page-head-left">
+        <div>
+            <div class="page-head-title">运行日志</div>
+            <div class="page-head-sub">按 SIP / 接口 / 报警 / 系统分类查看，只读，不落库<span class="log-meta" id="logFile"></span></div>
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <div class="log-toolbar">
+            <div class="log-chips" id="logChips">
+                {% for item in log_categories %}
+                <button type="button" class="log-chip{% if item.key == 'all' %} active{% endif %}" data-cat="{{ item.key }}">{{ item.label }}</button>
+                {% endfor %}
+            </div>
+            <select class="log-input" id="logLevel">
+                <option value="">全部级别</option>
+                <option value="DEBUG">DEBUG</option>
+                <option value="INFO">INFO</option>
+                <option value="WARNING">WARNING</option>
+                <option value="ERROR">ERROR</option>
+            </select>
+            <input class="log-input" id="logQuery" placeholder="关键字过滤，如 摄像头 / 模型 / 端口" style="width:220px">
+            <select class="log-input" id="logLines">
+                <option value="200">200 行</option>
+                <option value="500" selected>500 行</option>
+                <option value="1000">1000 行</option>
+                <option value="2000">2000 行</option>
+            </select>
+            <button class="btn btn-sm" onclick="loadLogs()">刷新</button>
+            <label style="font-size:12px;color:#475569;display:flex;align-items:center;gap:6px">
+                <input type="checkbox" id="logAuto" checked> 自动刷新
+            </label>
+        </div>
+        <div class="log-panel" id="logPanel">
+            <div class="log-empty">加载中…</div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function () {
+    var category = 'all';
+    var timer = null;
+
+    function escapeHtml(text) {
+        return String(text).replace(/[&<>"']/g, function (ch) {
+            return {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[ch];
+        });
+    }
+
+    function render(lines) {
+        var panel = document.getElementById('logPanel');
+        if (!lines || !lines.length) {
+            panel.innerHTML = '<div class="log-empty">没有匹配的日志</div>';
+            return;
+        }
+        var html = lines.map(function (line) {
+            var cls = 'log-line';
+            if (/\bERROR\b|\bCRITICAL\b|Traceback/.test(line)) cls += ' err';
+            else if (/\bWARNING\b|\bWARN\b/.test(line)) cls += ' warn';
+            return '<div class="' + cls + '">' + escapeHtml(line) + '</div>';
+        }).join('');
+        var atBottom = panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 60;
+        panel.innerHTML = html;
+        if (atBottom) panel.scrollTop = panel.scrollHeight;
+    }
+
+    window.loadLogs = function () {
+        var q = document.getElementById('logQuery').value.trim();
+        var level = document.getElementById('logLevel').value;
+        var lines = document.getElementById('logLines').value;
+        Api.get('/system/openLogs', {category: category, q: q, level: level, lines: lines}).then(function (res) {
+            if (!res || res.code !== 1000) {
+                document.getElementById('logPanel').innerHTML =
+                    '<div class="log-empty">' + escapeHtml((res && res.msg) || '读取失败') + '</div>';
+                return;
+            }
+            var data = res.data || {};
+            document.getElementById('logFile').textContent = data.file ? (' · ' + data.file) : '';
+            render(data.lines || []);
+        }).catch(function () {
+            document.getElementById('logPanel').innerHTML = '<div class="log-empty">读取失败</div>';
+        });
+    };
+
+    document.getElementById('logChips').addEventListener('click', function (event) {
+        var chip = event.target.closest('.log-chip');
+        if (!chip) return;
+        category = chip.getAttribute('data-cat');
+        document.querySelectorAll('.log-chip').forEach(function (item) {
+            item.classList.toggle('active', item === chip);
+        });
+        loadLogs();
+    });
+    document.getElementById('logQuery').addEventListener('keydown', function (event) {
+        if (event.key === 'Enter') loadLogs();
+    });
+    ['logLevel', 'logLines'].forEach(function (id) {
+        document.getElementById(id).addEventListener('change', loadLogs);
+    });
+
+    function schedule() {
+        if (timer) { clearInterval(timer); timer = null; }
+        if (document.getElementById('logAuto').checked) {
+            timer = setInterval(loadLogs, 5000);
+        }
+    }
+    document.getElementById('logAuto').addEventListener('change', schedule);
+    loadLogs();
+    schedule();
+})();
+</script>
+{% endblock %}

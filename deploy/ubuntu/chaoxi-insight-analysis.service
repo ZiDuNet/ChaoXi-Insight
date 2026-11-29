@@ -1,0 +1,34 @@
+[Unit]
+Description=ChaoXi Insight analysis runtime
+After=network-online.target
+Wants=network-online.target
+Before=chaoxi-insight-web.service
+
+[Service]
+Type=simple
+User=chaoxi
+Group=chaoxi
+WorkingDirectory=/opt/chaoxi-insight
+Environment=CHAOXI_RUNTIME_DIR=/var/lib/chaoxi-insight/.runtime
+Environment=CHAOXI_ANALYSIS_SOCKET=/var/lib/chaoxi-insight/.runtime/analysis.sock
+Environment=CHAOXI_DB_PATH=/var/lib/chaoxi-insight/chaoxi_insight.sqlite3
+Environment=CHAOXI_NODE_ID=chaoxi-ai-01
+Environment=YOLO_OFFLINE=1
+EnvironmentFile=-/opt/chaoxi-insight/deploy/ubuntu/db.env
+EnvironmentFile=-/opt/chaoxi-insight/deploy/linux/chaoxi.env
+RuntimeDirectory=chaoxi-insight
+StateDirectory=chaoxi-insight
+UMask=0077
+ExecStart=/opt/chaoxi-insight/deploy/ubuntu/run.sh analysis
+Restart=always
+RestartSec=3
+TimeoutStopSec=30
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/var/lib/chaoxi-insight /opt/chaoxi-insight/log /opt/chaoxi-insight/static/storage /opt/chaoxi-insight/static/upload /opt/chaoxi-insight/config.json
+
+[Install]
+WantedBy=multi-user.target

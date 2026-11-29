@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-02 为什么必须三层 · vibecam 内部理解系列</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/poster.css">
+</head>
+<body class="poster-page">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters" aria-current="page">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">P-02 / 05</span>
+    </nav>
+  </div>
+</header>
+
+<main class="poster-stage">
+  <nav class="poster-nav" aria-label="海报导航">
+    <a href="poster-01-what.html">← 上一张：这是什么</a>
+    <a href="poster-03-alert.html">下一张：一条告警怎么来的 →</a>
+    <span class="pn-pos">02 / 05</span>
+  </nav>
+
+  <article class="sheet sheet--blue" aria-label="海报二：为什么必须三层">
+    <div class="sheet-spine">VIBECAM · 内部理解系列 · P-02</div>
+    <div class="sheet-body">
+
+      <div class="sheet-head">
+        <span class="sheet-id">P-02</span>
+        <span>为什么必须三层</span>
+        <span class="head-spacer"></span>
+        <span>2026-11-19 · v1</span>
+      </div>
+
+      <h1 class="sheet-claim">贵的事少做<br>便宜的事多做</h1>
+
+      <p class="sheet-sub">三层不是技术分层，是成本分层：单次越贵的层，调用次数必须越少。这是整套架构的支点。</p>
+
+      <div class="title-block title-block--top" aria-hidden="true">
+        <div class="tb-row"><span class="tb-key">图号</span><span class="tb-val">VBC-ARCH-01</span></div>
+        <div class="tb-row"><span class="tb-key">依据</span><span class="tb-val">docs/SPEC.md §6.1</span></div>
+        <div class="tb-row"><span class="tb-key">比例</span><span class="tb-val">不按比例</span></div>
+        <div class="tb-row"><span class="tb-key">基准</span><span class="tb-val">16 路 1080p</span></div>
+      </div>
+
+      <div class="sheet-content">
+
+        <div class="plot">
+          <span class="axis-label axis-label--y">单次成本 →</span>
+          <span class="axis-label axis-label--x">调用频次（对数）→</span>
+          <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+            <line x1="12" y1="18" x2="86" y2="82" stroke="rgba(241,196,0,0.55)" stroke-width="0.3" stroke-dasharray="1.6 1.6"/>
+          </svg>
+          <div class="pt pt--l1" style="left: 12%; top: 18%"><span class="pt-chip">L1</span></div>
+          <div class="pt pt--l3" style="left: 50%; top: 50%"><span class="pt-chip">L3</span></div>
+          <div class="pt pt--l2" style="left: 86%; top: 82%"><span class="pt-chip">L2</span></div>
+        </div>
+
+        <div class="layer-table">
+          <div class="lt-row lt-head">
+            <span>层</span><span>干什么</span><span>频次</span><span>单次耗时</span><span>资源</span>
+          </div>
+          <div class="lt-row">
+            <span class="lt-name">L1 标注层</span>
+            <span>定位候选框 → 多模型交叉判定 → 人工校验，产出 bbox 训练集</span>
+            <span>3,000–8,000 张/天</span>
+            <span>约 6.5 s</span>
+            <span>夜间批跑，可并行</span>
+          </div>
+          <div class="lt-row">
+            <span class="lt-name">L2 感知层</span>
+            <span>每路取帧 → YOLO 20 组 → 命中入队（不推送）</span>
+            <span>27.6 万帧/天<br>3.2 fps</span>
+            <span>8–15 ms</span>
+            <span>低延迟独占</span>
+          </div>
+          <div class="lt-row">
+            <span class="lt-name">L3 研判层</span>
+            <span>校验 + 图集正确示例对照 → 确认 / 降级 / 驳回</span>
+            <span>约 2,760 次/天<br>触发率 1%</span>
+            <span>3–9 s</span>
+            <span>排队 + 限流</span>
+          </div>
+        </div>
+
+        <ul class="rules">
+          <li>三条独立队列、独立资源配额，不能塞进一个进程共用一块 GPU。</li>
+          <li>L2 的命中不许直接推送，必须先过 L3 研判。</li>
+          <li>L2 触发阈值要按 L3 的处理能力反推，而不是先定模型再想阈值。</li>
+        </ul>
+
+      </div>
+
+      <div class="sheet-foot">
+        <span>出处 docs/plan/1119_1330_三层架构.md §1–§2　·　docs/SPEC.md §6.1</span>
+        <span class="foot-spacer"></span>
+        <span class="foot-id">P-02 / 05</span>
+      </div>
+
+    </div>
+  </article>
+
+  <p class="poster-caption"><b>看图顺序：</b>先看三个点排成的那条斜线（成本与频次反向），再看表里的数量级差（帧 ↔ 事件 ↔ 样本），最后看三条约束。</p>
+</main>
+
+<script>
+  // 裸图模式：只在导出 PNG 时用，?bare=1 去掉站点头栏与页脚说明
+  if (location.search.includes("bare")) document.documentElement.classList.add("bare");
+</script>
+
+</body>
+</html>

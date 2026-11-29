@@ -1,0 +1,1477 @@
+﻿{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}{{ T.page_dashboard|default:'控制面板' }} - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_home %}active{% endblock %}
+
+{% block topbar_left %}
+<span class="topbar-title"> {{ T.page_dashboard|default:'控制面板' }}</span>
+{% endblock %}
+
+{% block content %}
+<div class="dash-page">
+
+<!-- ============== 4 个统计卡 ============== -->
+<div class="stat-grid">
+    <a href="/stream/index" class="stat-card">
+        <div class="stat-label">{{ T.stat_total|default:'接入总数' }}</div>
+        <div class="stat-value"><span id="statTotal">--</span><span class="stat-unit">{{ T.stat_unit_stream|default:'路' }}</span></div>
+        <div class="stat-foot">{{ T.stat_all_cameras|default:'所有摄像头' }}</div>
+    </a>
+    <a href="/stream/online" class="stat-card">
+        <div class="stat-label">{{ T.stat_online|default:'在线数量' }}</div>
+        <div class="stat-value"><span id="statOnline">--</span><span class="stat-unit">{{ T.stat_unit_stream|default:'路' }}</span></div>
+        <div class="stat-foot">{{ T.stat_realtime_pulling|default:'实时拉流中' }}</div>
+    </a>
+    <a href="/stream/online" class="stat-card">
+        <div class="stat-label">{{ T.stat_offline|default:'离线数量' }}</div>
+        <div class="stat-value"><span id="statOffline">--</span><span class="stat-unit">{{ T.stat_unit_stream|default:'路' }}</span></div>
+        <div class="stat-foot">{{ T.stat_not_pulling|default:'未拉流' }}</div>
+    </a>
+    <div class="stat-card">
+        <div class="stat-label">{{ T.stat_uptime|default:'服务运行时长' }}</div>
+        <div class="stat-value stat-value-md" id="statUptime">--</div>
+        <div class="stat-foot" id="statStartTime">{{ T.stat_start_time|default:'启动时间:' }} --</div>
+    </div>
+</div>
+
+<!-- ============== 运行态势 ============== -->
+<div class="insight-grid">
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">{{ T.card_online_rate|default:'摄像头在线率' }}</span>
+            <span class="card-extra" id="onlineRateText">--</span>
+        </div>
+        <div class="card-body"><div id="onlineGauge" class="mini-chart"></div></div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">{{ T.card_alarm_trend|default:'近 7 天报警趋势' }}</span>
+            <a class="card-extra" href="/alarm/dashboard">{{ T.card_view_more|default:'查看看板 →' }}</a>
+        </div>
+        <div class="card-body"><div id="alarmTrendMini" class="mini-chart"></div></div>
+    </div>
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">{{ T.card_alarm_type|default:'报警类型分布' }}</span>
+            <span class="card-extra" id="alarmTypeTotal">--</span>
+        </div>
+        <div class="card-body"><div id="alarmTypeMini" class="mini-chart"></div></div>
+    </div>
+</div>
+
+<!-- ============== 资源趋势 ============== -->
+<div class="card" style="margin-top:12px">
+    <div class="card-header">
+        <span class="card-title">{{ T.card_resource_trend|default:'资源趋势（近 10 分钟）' }}</span>
+        <span class="card-extra" id="resTrendHint">--</span>
+    </div>
+    <div class="card-body"><div id="resTrend" class="mini-chart mini-chart-lg"></div></div>
+</div>
+
+<!-- ============== 资源监控 + 系统信息 ============== -->
+<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px" class="resp-2col">
+
+    <!-- AI 运行健康度 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">AI 运行</span>
+            <span class="card-extra" id="aiHealthBadge">检测中…</span>
+        </div>
+        <div class="card-body">
+            <div class="ai-grid ai-grid-3">
+                <div class="ai-cell" title="抽帧 FPS 是各路布控规则设定的分析频率均值（例：5 秒 1 帧 = 0.2 FPS），代表“看多勤”，不是推理性能上限。"><span class="ai-label">分析运行</span><span class="ai-value" id="aiRunning">--</span><span class="ai-sub" id="aiHealthy">--</span></div>
+                <div class="ai-cell" title="当前存活 worker / 按显存与 CPU 预算算出的有效上限；配置里的 worker 数只是硬上限，不会全部常驻。"><span class="ai-label">推理 worker</span><span class="ai-value" id="aiWorkers">--</span><span class="ai-sub" id="aiBacklog">--</span></div>
+                <div class="ai-cell" title="分析 FPS 是实际送入推理的画面帧率之和；超时是进程启动以来的累计次数，不是当前错误数。"><span class="ai-label">推理引擎</span><span class="ai-value" id="aiEngines">--</span><span class="ai-sub" id="aiEngineSub">--</span></div>
+                <div class="ai-cell"><span class="ai-label">自动恢复</span><span class="ai-value" id="aiRecovery">--</span><span class="ai-sub" id="aiRecoverySub">--</span></div>
+                <div class="ai-cell"><span class="ai-label">今日报警</span><span class="ai-value" id="aiTodayAlarms">--</span><span class="ai-sub" id="aiAlarmDelivery">--</span></div>
+                <div class="ai-cell"><span class="ai-label">报警保留</span><span class="ai-value" id="aiAlarmRetention">--</span><span class="ai-sub" id="aiAlarmOldest">--</span></div>
+            </div>
+            <div class="ai-health-strip">
+                <a class="ai-hs-item" href="/stream/index" title="在线 / 总数">
+                    <span class="ai-hs-num" id="hsOnline">--</span><span class="ai-hs-label">在线</span>
+                </a>
+                <a class="ai-hs-item" href="/control/index" title="分析中">
+                    <span class="ai-hs-num" id="hsAnalysing">--</span><span class="ai-hs-label">分析中</span>
+                </a>
+                <a class="ai-hs-item warn" href="/stream/index" title="推理降级 / 限流 / 卡死">
+                    <span class="ai-hs-num" id="hsDegraded">--</span><span class="ai-hs-label">链路异常</span>
+                </a>
+                <a class="ai-hs-item muted" href="/control/index" title="已接入但未布控">
+                    <span class="ai-hs-num" id="hsUnconfigured">--</span><span class="ai-hs-label">未布控</span>
+                </a>
+            </div>
+            <div class="ai-recent">
+                <div class="ai-recent-head"><span>最近报警</span><a href="/alarm/index">查看全部 →</a></div>
+                <div id="aiRecentList"><div class="ai-recent-empty">暂无报警</div></div>
+            </div>
+            <div class="quick-actions" style="margin-top:10px">
+                <a class="btn btn-sm btn-primary" href="/control/index">布控启停</a>
+                <a class="btn btn-sm" href="/alarm/index">报警中心</a>
+                <a class="btn btn-sm btn-ghost" href="/alarm/notifications">通知设置</a>
+            </div>
+        </div>
+    </div>
+
+    <!-- 资源监控 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">{{ T.card_resource_monitor|default:'资源监控' }}</span>
+            <span class="card-extra" id="resRefreshTime">{{ T.just_now|default:'刚刚' }}</span>
+        </div>
+        <div class="card-body">
+            <!-- CPU -->
+            <div class="metric">
+                <div class="metric-head">
+                    <span class="metric-name">CPU</span>
+                    <span class="metric-val"><span id="cpuText">0</span>%</span>
+                </div>
+                <div class="progress"><div class="progress-bar" id="cpuBar" style="width:0%"></div></div>
+                <div class="metric-foot" id="cpuCore">--</div>
+            </div>
+            <!-- 内存 -->
+            <div class="metric">
+                <div class="metric-head">
+                    <span class="metric-name">{{ T.metric_memory|default:'内存' }}</span>
+                    <span class="metric-val"><span id="memText">0</span>%</span>
+                </div>
+                <div class="progress"><div class="progress-bar" id="memBar" style="width:0%"></div></div>
+                <div class="metric-foot" id="memTotal">--</div>
+            </div>
+            <!-- 磁盘 -->
+            <div class="metric">
+                <div class="metric-head">
+                    <span class="metric-name">{{ T.metric_disk|default:'磁盘' }}</span>
+                    <span class="metric-val"><span id="diskText">0</span>%</span>
+                </div>
+                <div class="progress"><div class="progress-bar" id="diskBar" style="width:0%"></div></div>
+                <div class="metric-foot" id="diskTotal">--</div>
+            </div>
+            <!-- 显卡（动态渲染） -->
+            <div id="gpuMetrics"></div>
+            <div id="npuMetrics"></div>
+            <div id="engineLoad"></div>
+            <div id="amdStatus" class="amd-status" style="display:none"></div>
+        </div>
+    </div>
+
+    <!-- 系统信息 -->
+    <div class="card">
+        <div class="card-header">
+            <span class="card-title">{{ T.card_system_info|default:'系统信息' }}</span>
+            <span class="card-extra" id="appVersion">--</span>
+        </div>
+        <div class="card-body">
+            <div class="info-row">
+                <span class="info-label">{{ T.info_app_name|default:'应用名称' }}</span>
+                <span class="info-value">{{ settings.name|default:"ChaoXi Insight" }}</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">{{ T.info_software_flag|default:'软件标记' }}</span>
+                <span class="info-value mono" id="appFlag">--</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">{{ T.info_build_time|default:'构建时间' }}</span>
+                <span class="info-value" id="appBuilt">--</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">{{ T.info_os|default:'操作系统' }}</span>
+                <span class="info-value" id="osSystem">--</span>
+            </div>
+            <div class="info-row">
+                <span class="info-label">{{ T.info_machine_name|default:'机器名称' }}</span>
+                <span class="info-value" id="osMachine">--</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============== 流媒体服务 ZLM ============== -->
+    <div class="card" id="zlmCard">
+    <div class="card-header">
+        <span class="card-title">{{ T.dash_zlm_title|default:'流媒体服务' }}</span>
+        <span class="card-extra" id="zlmStatusBadge">{{ T.dash_zlm_checking|default:'检测中…' }}</span>
+    </div>
+    <div class="card-body">
+        <div class="quick-actions">
+            <button type="button" class="btn btn-sm btn-primary" id="btnZlmStart" onclick="mediaControl('start')">{{ T.dash_zlm_start|default:'启动' }}</button>
+            <button type="button" class="btn btn-sm" id="btnZlmStop" onclick="mediaControl('stop')">{{ T.dash_zlm_stop|default:'停止' }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnZlmRestart" onclick="mediaControl('restart')">{{ T.dash_zlm_restart|default:'重启' }}</button>
+            <span class="quick-action-loading" id="zlmLoading"></span>
+        </div>
+    </div>
+</div>
+
+<!-- ============== 日志与刷新 ============== -->
+    <div class="card">
+    <div class="card-header">
+        <span class="card-title">{{ T.card_log_tools|default:'日志与刷新' }}</span>
+    </div>
+    <div class="card-body">
+        <div class="quick-actions">
+            <button type="button" class="btn btn-sm" id="btnExportLogs" onclick="f_openExportLogs()">{{ T.btn_export_logs|default:'导出日志' }}</button>
+            <span class="quick-action-loading" id="exportLogsLoading">{{ T.processing|default:'处理中...' }}</span>
+            <button type="button" class="btn btn-sm btn-ghost" onclick="refreshDashboard()">{{ T.btn_refresh_symbol|default:'↻ 刷新' }}</button>
+            <button type="button" class="btn btn-sm btn-ghost" id="btnRestartApp" style="color:#dc2626;border-color:#fca5a5" onclick="f_confirmRestartApp()">⏻ {{ T.btn_restart_app|default:'重启软件' }}</button>
+            <span class="quick-action-loading" id="restartAppLoading"></span>
+        </div>
+    </div>
+</div>
+</div><!-- /resp-2col -->
+</div><!-- /dash-page -->
+
+{% endblock %}
+
+{% block extra_head %}
+<style>
+/* ========== 一屏紧凑布局 ========== */
+.dash-page { max-width: 1400px; margin: 0 auto; }
+
+/* ========== 运行态势图表 ========== */
+.insight-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+    margin-top: 12px;
+}
+@media (max-width: 1100px) { .insight-grid { grid-template-columns: 1fr; } }
+.mini-chart { width: 100%; height: 200px; }
+.mini-chart-lg { height: 220px; }
+.insight-grid .card-extra { text-decoration: none; }
+.dash-page .card-header { padding: 10px 16px; }
+.dash-page .card-body { padding: 12px 16px; }
+.dash-page .info-row { padding: 6px 0; }
+
+/* ========== 统计卡（统一灰） ========== */
+.stat-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 12px;
+    margin-bottom: 12px;
+}
+.stat-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 6px;
+    padding: 10px 16px;
+    transition: all .15s;
+    color: inherit;
+    text-decoration: none;
+    display: block;
+}
+.stat-card:hover {
+    border-color: #169F85;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(22,159,133,.08);
+}
+.stat-label {
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 2px;
+}
+.stat-value {
+    font-size: 22px;
+    font-weight: 600;
+    color: #1f2937;
+    line-height: 1.2;
+    font-family: 'Consolas', 'Courier New', monospace;
+}
+.stat-value-md { font-size: 16px; letter-spacing: .3px; }
+.stat-unit {
+    font-size: 12px;
+    color: #9ca3af;
+    font-weight: 400;
+    margin-left: 4px;
+}
+.stat-foot {
+    margin-top: 3px;
+    font-size: 12px;
+    color: #9ca3af;
+}
+
+/* ========== 卡片通用 ========== */
+.card-extra {
+    font-size: 12px;
+    color: #9ca3af;
+    font-family: 'Consolas', 'Courier New', monospace;
+}
+
+/* ========== 资源监控 ========== */
+.metric { margin-bottom: 10px; }
+.metric:last-child { margin-bottom: 0; }
+.metric-head {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 4px;
+}
+.metric-name {
+    font-size: 13px;
+    color: #4b5563;
+}
+.metric-val {
+    font-size: 13px;
+    color: #1f2937;
+    font-weight: 600;
+    font-family: 'Consolas', 'Courier New', monospace;
+}
+.metric-foot {
+    font-size: 12px;
+    color: #9ca3af;
+    margin-top: 4px;
+}
+
+/* ========== 进度条（单色） ========== */
+.progress {
+    background: #f1f5f9;
+    height: 6px;
+    border-radius: 3px;
+    overflow: hidden;
+}
+.progress-bar {
+    background: #169F85;     /* 统一绿色，去掉蓝/黄/红多色 */
+    height: 100%;
+    border-radius: 3px;
+    transition: width .4s ease;
+}
+.gpu-metric .gpu-name { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; max-width: 78%; line-height: 1.35; }
+.gpu-tag {
+    display: inline-block;
+    padding: 1px 6px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    vertical-align: middle;
+}
+.gpu-tag-nvidia { background: #dcfce7; color: #166534; }
+.gpu-tag-intel { background: #dbeafe; color: #1e40af; }
+.gpu-tag-amd { background: #fee2e2; color: #991b1b; }
+.gpu-tag-other { background: #f3f4f6; color: #6b7280; }
+.gpu-bar-nvidia { background: #22c55e; }
+.gpu-bar-intel { background: #3b82f6; }
+.gpu-bar-amd { background: #ef4444; }
+.gpu-empty .metric-foot { color: #9ca3af; }
+/* 解码 / 推理归属卡片 */
+.load-card { margin-top: 10px; }
+.load-card .load-sub { font-size: 11px; color: #9ca3af; margin-top: 2px; }
+.load-toggle {
+    display: block;
+    width: 100%;
+    margin: 6px 0 2px;
+    padding: 5px 0;
+    border: 1px dashed #dbe3ea;
+    border-radius: 6px;
+    background: #fafcfd;
+    color: #169F85;
+    font-size: 11.5px;
+    cursor: pointer;
+}
+.load-toggle:hover { background: #f0fdfa; border-color: #99f6e4; }
+.load-row {
+    font-size: 12px;
+    color: #4b5563;
+    margin-top: 5px;
+    padding-top: 5px;
+    border-top: 1px dashed #f1f5f9;
+    line-height: 1.45;
+}
+.load-row:first-of-type { border-top: 0; padding-top: 0; }
+.load-row .k { color: #1f2937; font-weight: 600; }
+.load-row .tag {
+    display: inline-block;
+    padding: 0 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    margin-left: 4px;
+}
+.load-row .tag.gpu { background: #fee2e2; color: #991b1b; }
+.load-row .tag.cpu { background: #f3f4f6; color: #4b5563; }
+.load-row .tag.npu { background: #ede9fe; color: #5b21b6; }
+.load-row .dim { color: #9ca3af; }
+.amd-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; font-size: 11px; }
+.amd-status .amd-label { color: #6b7280; }
+.amd-chip { padding: 2px 7px; border-radius: 4px; font-weight: 600; }
+.amd-chip.on { background: #dcfce7; color: #166534; }
+.amd-chip.off { background: #f3f4f6; color: #9ca3af; }
+#zlmStatusBadge.running { color: #169F85; font-weight: 600; }
+#zlmStatusBadge.stopped { color: #b91c1c; font-weight: 600; }
+
+/* ========== 等宽字体 ========== */
+.mono { font-family: 'Consolas', 'Courier New', monospace; }
+
+/* ========== 日志操作栏 ========== */
+.quick-actions {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.quick-action-opt {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--c-text-secondary, #64748b);
+    cursor: pointer;
+    user-select: none;
+    padding: 6px 10px;
+    border: 1px solid var(--c-border, #e2e8f0);
+    border-radius: var(--r-md, 6px);
+    background: var(--c-surface, #fff);
+}
+.quick-action-opt input { margin: 0; accent-color: #169F85; }
+.quick-action-loading {
+    display: none;
+    font-size: 12px;
+    color: #169F85;
+}
+.quick-action-loading.show { display: inline; }
+.ai-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 16px;
+}
+.ai-grid.ai-grid-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ai-health-strip {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 10px;
+    border-top: 1px dashed #e5e7eb;
+}
+.ai-hs-item {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+    padding: 8px 4px;
+    border-radius: 8px;
+    background: #f8fafc;
+    text-decoration: none;
+    transition: background .15s;
+}
+.ai-hs-item:hover { background: #eef6f4; }
+.ai-hs-num { font-size: 18px; font-weight: 700; color: #111827; line-height: 1.15; }
+.ai-hs-label { font-size: 11px; color: #6b7280; }
+.ai-hs-item.warn .ai-hs-num { color: #b45309; }
+.ai-hs-item.muted .ai-hs-num { color: #6b7280; }
+.ai-hs-item.bad { background: #fef2f2; }
+.ai-hs-item.bad .ai-hs-num { color: #b91c1c; }
+@media (max-width: 1360px) {
+    .ai-grid.ai-grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.ai-cell {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.ai-label { font-size: 12px; color: #6b7280; }
+.ai-value {
+    font-size: 18px;
+    font-weight: 600;
+    color: #1f2937;
+    font-family: 'Consolas', 'Courier New', monospace;
+    line-height: 1.25;
+}
+.ai-sub {
+    font-size: 11px;
+    color: #9ca3af;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.ai-value.good { color: #169F85; }
+.ai-value.warn { color: #b45309; }
+.ai-value.bad { color: #b91c1c; }
+/* 最近报警迷你列表 */
+.ai-recent { margin-top: 12px; border-top: 1px dashed #eef2f5; padding-top: 10px; }
+.ai-recent-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 12px;
+    color: #6b7280;
+    margin-bottom: 6px;
+}
+.ai-recent-head a { color: #169F85; text-decoration: none; font-size: 11.5px; }
+.ai-recent-head a:hover { text-decoration: underline; }
+.ai-recent-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) auto;
+    gap: 8px;
+    align-items: center;
+    font-size: 12px;
+    padding: 4px 6px;
+    border-radius: 6px;
+}
+.ai-recent-row:nth-child(odd) { background: #f8fafc; }
+.ai-recent-row { cursor: pointer; }
+.ai-recent-row:hover { background: #f1f5f9; }
+.ai-recent-time { color: #94a3b8; font-family: 'Consolas', 'Courier New', monospace; font-size: 11px; }
+.ai-recent-name { color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-recent-tag {
+    font-size: 10.5px;
+    color: #0e7a65;
+    background: #e6f7f3;
+    border-radius: 9px;
+    padding: 1px 7px;
+    white-space: nowrap;
+}
+.ai-recent-empty { font-size: 12px; color: #9ca3af; padding: 6px 2px; }
+#aiHealthBadge.good { color: #169F85; font-weight: 600; }
+#aiHealthBadge.warn { color: #b45309; font-weight: 600; }
+#aiHealthBadge.bad { color: #b91c1c; font-weight: 600; }
+.btn-ghost {
+    background: var(--c-surface, #fff);
+    color: var(--c-text-secondary, #64748b);
+    border: 1px solid var(--c-border, #e2e8f0);
+}
+.btn-ghost:hover {
+    color: #169F85;
+    border-color: #169F85;
+    background: #f0f9f6;
+}
+
+/* ========== 响应式 ========== */
+@media (max-width: 1100px) {
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 700px) {
+    .stat-grid { grid-template-columns: 1fr; }
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'lib/js/echarts.min.js' %}?v=5.5.1"></script>
+<script>
+/* ========== 时长格式化 ========== */
+function formatUptime(sec) {
+    if (!sec || sec < 0) return '--';
+    var d = Math.floor(sec / 86400);
+    var h = Math.floor((sec % 86400) / 3600);
+    var m = Math.floor((sec % 3600) / 60);
+    var s = sec % 60;
+    var parts = [];
+    if (d > 0) parts.push(d + _t('time_day', '天'));
+    if (h > 0 || d > 0) parts.push(h + _t('time_hour', '小时'));
+    if (m > 0 || h > 0 || d > 0) parts.push(m + _t('time_minute', '分'));
+    parts.push(s + _t('time_second', '秒'));
+    return parts.join(' ');
+}
+
+/* ========== 加载系统信息 ========== */
+function gpuVendorLabel(vendor) {
+    var m = {
+        nvidia: _t('gpu_vendor_nvidia', 'NVIDIA'),
+        intel: _t('gpu_vendor_intel', 'Intel'),
+        amd: _t('gpu_vendor_amd', 'AMD')
+    };
+    return m[vendor] || _t('gpu_vendor_other', 'GPU');
+}
+
+function fmtGb(mb) {
+    if (mb == null || isNaN(mb)) return '--';
+    return mb >= 1024 ? (mb / 1024).toFixed(2) + 'GB' : Math.round(mb) + 'MB';
+}
+
+function renderGpuMetrics(gpus, loaded) {
+    var box = document.getElementById('gpuMetrics');
+    if (!box) return;
+    gpus = gpus || [];
+    if (!gpus.length) {
+        if (!loaded) {
+            box.innerHTML =
+                '<div class="metric gpu-metric">' +
+                '<div class="metric-head"><span class="metric-name">' + _t('metric_gpu', '显卡') + '</span><span class="metric-val">0%</span></div>' +
+                '<div class="progress"><div class="progress-bar gpu-bar" style="width:0%"></div></div>' +
+                '<div class="metric-foot">' + _t('gpu_loading', '正在读取显卡信息…') + '</div></div>';
+        } else {
+            box.innerHTML =
+                '<div class="metric gpu-empty">' +
+                '<div class="metric-head"><span class="metric-name">' + _t('metric_gpu', '显卡') + '</span><span class="metric-val">0%</span></div>' +
+                '<div class="metric-foot">' + _t('gpu_not_detected', '未检测到可用显卡或暂无法读取占用') + '</div></div>';
+        }
+        return;
+    }
+    var html = '';
+    gpus.forEach(function(g, i) {
+        var util = g.util_percent;
+        var utilShow = util != null && !isNaN(util) ? Math.round(util) : 0;
+        var barW = util != null && !isNaN(util) ? Math.min(100, Math.max(0, util)) : 0;
+        var vcn = g.vcn_util_percent;
+        var name = escapeHtml(g.name || ('GPU ' + (i + 1)));
+        var vendor = g.vendor || 'other';
+        var vendorText = gpuVendorLabel(vendor);
+        // 把「谁的数字」写清楚：利用率/显存/GTT/温度来自同一块卡的统计，
+        // 但 iGPU 的专用显存常年接近满，真正能增长的是 GTT。
+        var foot = [];
+        if (vcn != null && !isNaN(vcn)) {
+            foot.push(_t('gpu_vcn_label', '视频解码引擎 VCN') + ' ' + Math.round(vcn) + '%');
+        }
+        if (g.temperature_c != null) foot.push(_t('gpu_temp', '温度') + ' ' + g.temperature_c + '℃');
+        if (g.mem_total_mb) {
+            foot.push(_t('gpu_vram_label', '专用显存') + ' ' +
+                (g.mem_used_mb != null ? fmtGb(g.mem_used_mb) + '/' : '') + fmtGb(g.mem_total_mb));
+        }
+        if (g.gtt_total_mb) {
+            foot.push('GTT ' + (g.gtt_used_mb != null ? fmtGb(g.gtt_used_mb) + '/' : '') + fmtGb(g.gtt_total_mb));
+        }
+        var footHtml = foot.length
+            ? foot.map(function(line){ return '<div>' + escapeHtml(line) + '</div>'; }).join('')
+            : escapeHtml(g.detail_str || '--');
+        html +=
+            '<div class="metric gpu-metric">' +
+            '<div class="metric-head">' +
+            '<span class="metric-name gpu-name"><span class="gpu-tag gpu-tag-' + vendor + '">' + vendorText + '</span> ' + escapeHtml(_t('gpu_label_short', 'GPU')) + ' · ' + name + '</span>' +
+            '<span class="metric-val">' + utilShow + '%<span style="font-weight:400;font-size:11px;color:#9ca3af"> ' +
+            escapeHtml(vcn != null && !isNaN(vcn) ? _t('gpu_util_gfx', '计算引擎') : _t('gpu_util_label', '利用率')) + '</span></span>' +
+            '</div>' +
+            '<div class="progress"><div class="progress-bar gpu-bar gpu-bar-' + vendor + '" style="width:' + barW + '%"></div></div>' +
+            '<div class="metric-foot">' + footHtml + '</div>' +
+            '</div>';
+    });
+    box.innerHTML = html;
+}
+
+function renderAmdStatus(amd) {
+    var box = document.getElementById('amdStatus');
+    if (!box) return;
+    var gpu = (amd && amd.gpu) || {};
+    var npu = (amd && amd.npu) || {};
+    // The probe always returns gpu/npu objects, even on a host with no AMD
+    // silicon.  Key off hardware presence, otherwise every NVIDIA/Intel
+    // machine shows an "AMD 加速器" strip full of "未检测".
+    if (!gpu.present && !npu.present) {
+        box.style.display = 'none';
+        box.innerHTML = '';
+        return;
+    }
+    var parts = [];
+    var ratings = (amd && amd.ratings) || {};
+    parts.push('<span class="amd-chip ' + (gpu.present ? 'on' : 'off') + '">AMD GPU ' + (gpu.present ? '已识别' : '未检测') + '</span>');
+    var vaapiOk = !!gpu.vaapi;
+    parts.push('<span class="amd-chip ' + (vaapiOk ? 'on' : 'off') + '">VAAPI 解码 ' + (vaapiOk ? '可用' : '未就绪') + '</span>');
+    // GPU 推理能力看"硬件+HIP+任一可用运行时"，不能只看 ORT 的 ROCm EP：
+    // Ryzen AI 版 ORT 只带 NPU/CPU，本机 GPU 推理实际走 Yolo-PyTorch(ROCm)。
+    var computeOk = !!ratings.compute;
+    var runtimeOk = !!(gpu.torch_rocm || gpu.ort_rocm);
+    var rocmOk = computeOk && runtimeOk;
+    var rocmText;
+    if (!gpu.present) rocmText = '未检测';
+    else if (!gpu.kfd) rocmText = '缺少 /dev/kfd';
+    else if (!computeOk) rocmText = '缺少 HIP 运行时';
+    else if (!runtimeOk) rocmText = '缺少推理运行时';
+    else if (gpu.torch_rocm) rocmText = '可用（PyTorch）';
+    else rocmText = '可用（ORT）';
+    var rocmTitle = [];
+    if (gpu.gfx) rocmTitle.push('架构 ' + gpu.gfx);
+    if (gpu.torch_rocm) rocmTitle.push('ROCm 版 PyTorch 已就绪');
+    if (gpu.ort_rocm && gpu.ort_rocm_kernels === false) rocmTitle.push('ORT 的 ROCm EP 无本机内核，不适用');
+    parts.push('<span class="amd-chip ' + (rocmOk ? 'on' : 'off') + '" title="' + escapeHtml(rocmTitle.join(' · ')) + '">ROCm 推理 ' + rocmText + '</span>');
+    var npuPresence = npu.present ? (npu.node ? '已识别' : '缺少 /dev/accel') : '未检测';
+    parts.push('<span class="amd-chip ' + (npu.present && npu.node ? 'on' : 'off') + '">NPU ' + npuPresence + '</span>');
+    var npuOk = !!ratings.npu;
+    var npuText;
+    if (npuOk) {
+        npuText = '可用';
+    } else if (!npu.present) {
+        npuText = '未检测';
+    } else if (!npu.node) {
+        npuText = '缺少 /dev/accel';
+    } else if (!npu.provider) {
+        npuText = '未装 VitisAI';
+    } else if (!npu.vitis_config) {
+        npuText = '缺少 vaip_config';
+    } else {
+        npuText = '未就绪';
+    }
+    parts.push('<span class="amd-chip ' + (npuOk ? 'on' : 'off') + '">VitisAI ' + npuText + '</span>');
+    box.innerHTML = '<span class="amd-label">' + _t('metric_amd_accel', 'AMD 加速器') + '</span>' + parts.join('');
+    box.style.display = 'flex';
+}
+
+function renderNpuMetric(npu) {
+    var box = document.getElementById('npuMetrics');
+    if (!box) return;
+    if (!npu || !npu.present) {
+        box.innerHTML = '';
+        return;
+    }
+    var tel = npu.telemetry || {};
+    var active = parseInt(tel.active_contexts, 10) || 0;
+    var known = tel.available === true;
+    var busy = known && active > 0;
+    var running = busy && Number(tel.submission_rate || 0) > 0;
+    var state = known
+        ? _t(running ? 'npu_state_busy' : (busy ? 'npu_state_allocated' : 'npu_state_idle'),
+             running ? '运行中' : (busy ? '占用中' : '空闲'))
+        : '—';
+    var detail = [];
+    var procLabel = '';
+    if (known) {
+        detail.push(active + ' ' + _t('npu_contexts', '上下文'));
+        var procs = (tel.processes || []).length;
+        var procNames = Object.keys(tel.process_names || {}).map(function(pid){
+            return tel.process_names[pid];
+        }).filter(function(name){ return !!name; });
+        if (procs) {
+            procLabel = procNames.length ? procNames.join(', ') : '';
+            // 进程名已经单独一行显示，这里不再重复括号。
+            detail.push(procs + ' ' + _t('npu_processes', '进程'));
+        }
+        if (tel.submission_rate != null) {
+            detail.push(tel.submission_rate + ' ' + _t('npu_submit_rate', '次/秒'));
+        }
+        if (tel.util_percent != null) detail.push(Math.round(tel.util_percent) + '%');
+        else detail.push(_t('npu_util_unavailable', '驱动未提供占用率'));
+    } else {
+        detail.push(_t('npu_util_unavailable', '驱动未提供占用率'));
+    }
+    var bar = '';
+    if (tel.util_percent != null && !isNaN(tel.util_percent)) {
+        var w = Math.min(100, Math.max(0, tel.util_percent));
+        bar = '<div class="progress"><div class="progress-bar gpu-bar gpu-bar-amd" style="width:' + w + '%"></div></div>';
+    }
+    box.innerHTML =
+        '<div class="metric gpu-metric">' +
+        '<div class="metric-head">' +
+        '<span class="metric-name gpu-name"><span class="gpu-tag gpu-tag-amd">AMD</span> ' +
+        escapeHtml(_t('npu_label_short', 'NPU')) + ' · XDNA (Ryzen AI)</span>' +
+        '<span class="metric-val">' + escapeHtml(state) + '</span>' +
+        '</div>' + bar +
+        (procLabel ? '<div class="metric-foot">' + escapeHtml(_t('npu_occupied_by', '当前使用者') + ': ' + procLabel) + '</div>' : '') +
+        '<div class="metric-foot">' + escapeHtml(detail.join(' · ')) + '</div>' +
+        '</div>';
+}
+
+function loadGpuData() {
+    Api.get('/index/openGpuInfo').then(function(res) {
+        if (res.code !== 1000) return;
+        var gpus = res.os_gpus || [];
+        _lastGpuUtil = (gpus.length && gpus[0].util_percent != null && !isNaN(gpus[0].util_percent))
+            ? gpus[0].util_percent : null;
+        renderGpuMetrics(res.os_gpus || [], true);
+        renderNpuMetric((res.amd || {}).npu);
+        renderAmdStatus(res.amd);
+    }).catch(function() {
+        _lastGpuUtil = null;
+        renderGpuMetrics([], true);
+        renderNpuMetric(null);
+        renderAmdStatus(null);
+    });
+}
+
+/* ========== 解码 / 推理归属（谁在用什么） ========== */
+var _inferRate = { ok: null, ts: 0, rate: null };
+var _decodeExpanded = false;
+
+function toggleDecodeList() {
+    _decodeExpanded = !_decodeExpanded;
+    loadEngineLoad();
+}
+
+function renderEngineLoad(data) {
+    var box = document.getElementById('engineLoad');
+    if (!box) return;
+    data = data || {};
+    var dec = data.decode || {};
+    var inf = data.inference || {};
+    var streams = dec.streams || [];
+    var models = inf.models || [];
+    if (!streams.length && !models.length) { box.innerHTML = ''; return; }
+
+    var html = '';
+    if (streams.length) {
+        var sum = dec.summary || {};
+        var hard = (sum.vaapi || 0) + (sum.cuda || 0) + (sum.v4l2m2m || 0);
+        var soft = sum.cpu || 0;
+        var head = [];
+        if (hard) head.push(_t('load_hw_decode', 'GPU 硬解') + ' ' + hard + ' ' + _t('load_streams', '路'));
+        if (soft) head.push(_t('load_sw_decode', '软件解码') + ' ' + soft + ' ' + _t('load_streams', '路'));
+        // The badge used to be hard-coded to VAAPI, so an all-NVDEC host still
+        // claimed VAAPI.  Pick the decoder that actually serves most streams.
+        var hwKind = 'cpu', hwBest = 0;
+        [['cuda', sum.cuda || 0], ['vaapi', sum.vaapi || 0],
+         ['v4l2m2m', sum.v4l2m2m || 0]].forEach(function(item) {
+            if (item[1] > hwBest) { hwBest = item[1]; hwKind = item[0]; }
+        });
+        var tagInfo = {
+            cuda: ['NVDEC', 'gpu-tag-nvidia',
+                   'load_decode_hint_cuda',
+                   'NVDEC 由 GPU 按源帧率解码，只把分析用的帧取回 CPU'],
+            vaapi: ['VAAPI', 'gpu-tag-amd',
+                    'load_decode_hint_vaapi',
+                    'VAAPI 由 GPU 的 VCN 按源帧率解码，只把分析用的帧取回 CPU'],
+            v4l2m2m: ['V4L2', 'gpu-tag-other',
+                      'load_decode_hint_v4l2',
+                      'V4L2 M2M 由 SoC 视频单元解码，不占用 CPU 做解码'],
+            cpu: ['CPU', 'gpu-tag-other',
+                  'load_decode_hint_cpu',
+                  '当前为软件解码，会占用 CPU；建议在视频管理中切换为硬件解码']
+        }[hwKind];
+        html += '<div class="metric gpu-metric load-card">' +
+            '<div class="metric-head">' +
+            '<span class="metric-name gpu-name"><span class="gpu-tag ' + tagInfo[1] + '">' + tagInfo[0] + '</span> ' +
+            escapeHtml(_t('load_decode_title', '视频解码')) + '</span>' +
+            '<span class="metric-val">' + escapeHtml(head.join(' / ')) + '</span>' +
+            '</div>';
+        var decodeLimit = _decodeExpanded ? streams.length : Math.min(8, streams.length);
+        streams.slice(0, decodeLimit).forEach(function(s) {
+            var decKind = (s.decoder || '').toLowerCase();
+            var tagCls = (decKind === 'cpu' || decKind === '') ? 'cpu' : 'gpu';
+            var size = (s.size && s.size.length >= 2) ? (s.size[0] + '×' + s.size[1]) : '';
+            var fps = [];
+            if (s.decode_fps != null) fps.push(_t('load_grab_fps', '取帧') + ' ' + s.decode_fps + 'fps');
+            if (s.analysis_fps != null) fps.push(_t('load_analysis_fps', '分析') + ' ' + s.analysis_fps + 'fps');
+            html += '<div class="load-row">' +
+                '<span class="k">' + escapeHtml(s.name || ('#' + s.stream_id)) + '</span>' +
+                (size ? ' <span class="dim">' + escapeHtml(size) + '</span>' : '') +
+                '<span class="tag ' + tagCls + '">' + escapeHtml(s.decoder_label || '-') + '</span>' +
+                (fps.length ? ' <span class="dim">' + escapeHtml(fps.join(' · ')) + '</span>' : '') +
+                '</div>';
+        });
+        if (streams.length > 8) {
+            html += '<button type="button" class="load-toggle" onclick="toggleDecodeList()">'
+                + (_decodeExpanded
+                    ? _t('load_collapse', '收起（仅显示前 8 路）')
+                    : _t('load_expand', '展开全部') + ' ' + streams.length + ' ' + _t('load_streams', '路'))
+                + '</button>';
+        }
+        html += '<div class="load-sub">' +
+            escapeHtml(_t(tagInfo[2], tagInfo[3])) +
+            '</div></div>';
+    }
+
+    if (models.length) {
+        var s2 = inf.summary || {};
+        var workers = s2.workers ? (s2.workers_alive + '/' + s2.workers) : String(s2.workers_alive || 0);
+        // 用累计成功次数的差值估算实时推理速率；服务重启后计数归零，差值会被忽略。
+        var now = Date.now();
+        if (s2.ok_total != null) {
+            if (_inferRate.ok != null && now > _inferRate.ts && s2.ok_total >= _inferRate.ok) {
+                _inferRate.rate = (s2.ok_total - _inferRate.ok) / ((now - _inferRate.ts) / 1000);
+            }
+            _inferRate.ok = s2.ok_total;
+            _inferRate.ts = now;
+        }
+        var rateText = (_inferRate.rate != null && _inferRate.rate > 0)
+            ? _inferRate.rate.toFixed(1) + ' ' + _t('load_ops_per_sec', '次/秒') : '';
+        html += '<div class="metric gpu-metric load-card">' +
+            '<div class="metric-head">' +
+            '<span class="metric-name gpu-name"><span class="gpu-tag gpu-tag-amd">' + escapeHtml(_t('load_model_tag', '模型')) + '</span> ' +
+            escapeHtml(_t('load_infer_title', '模型推理')) + '</span>' +
+            '<span class="metric-val">' + escapeHtml((s2.models || models.length) + ' ' + _t('load_models', '个模型') + ' · ' + workers + ' worker') + '</span>' +
+            '</div>';
+        models.forEach(function(m) {
+            var d = (m.device || '').toLowerCase();
+            var tagCls = d === 'npu' ? 'npu' : (d === 'cpu' ? 'cpu' : 'gpu');
+            html += '<div class="load-row">' +
+                '<span class="k">' + escapeHtml(m.name || ('#' + m.id)) + '</span>' +
+                '<span class="tag ' + tagCls + '">' + escapeHtml(m.device_label || '-') + '</span>' +
+                '<div class="dim">' + escapeHtml((m.engine_label || '-') + ' · ' + (m.stream_count || 0) + ' ' + _t('load_streams', '路')) + '</div>' +
+                '</div>';
+        });
+        var extra = [];
+        if (rateText) extra.push(rateText);
+        if (s2.backlog) extra.push(_t('load_backlog', '队列积压') + ' ' + s2.backlog);
+        if (s2.batch_size) extra.push('batch ' + s2.batch_size);
+        html += '<div class="load-sub">' +
+            escapeHtml(extra.length ? extra.join(' · ') : _t('load_queue_ok', '队列无积压')) +
+            '</div></div>';
+    }
+    box.innerHTML = html;
+}
+
+function loadEngineLoad() {
+    Api.get('/index/openLoad').then(function(res) {
+        if (res.code !== 1000) return;
+        renderEngineLoad(res.data || {});
+    }).catch(function(){});
+}
+
+/* ========== 运行态势图表（ECharts） ========== */
+var PANEL_PALETTE = ['#169F85', '#3b82f6', '#f59e0b', '#8b5cf6', '#ef4444', '#0ea5e9', '#14b8a6', '#64748b'];
+var _panelCharts = {};
+var _resHistory = { labels: [], cpu: [], mem: [], gpu: [] };
+var _lastGpuUtil = null;
+
+function _panelChart(id) {
+    var el = document.getElementById(id);
+    if (!el || typeof echarts === 'undefined') return null;
+    if (!_panelCharts[id]) _panelCharts[id] = echarts.init(el, null, { renderer: 'canvas' });
+    return _panelCharts[id];
+}
+
+function _panelEmpty(text) {
+    return {
+        title: {
+            text: text || _t('stats_no_data', '暂无数据'),
+            left: 'center', top: 'middle',
+            textStyle: { color: '#9ca3af', fontSize: 13, fontWeight: 'normal' }
+        }
+    };
+}
+
+function renderOnlineGauge(total, online) {
+    var c = _panelChart('onlineGauge');
+    if (!c) return;
+    total = Number(total) || 0;
+    online = Number(online) || 0;
+    var rate = total > 0 ? Math.round(online / total * 1000) / 10 : 0;
+    var hint = document.getElementById('onlineRateText');
+    if (hint) hint.textContent = online + ' / ' + total + ' ' + _t('stat_unit_stream', '路') + ' · ' + rate + '%';
+    var color = rate >= 95 ? '#169F85' : (rate >= 80 ? '#f59e0b' : '#ef4444');
+    c.setOption({
+        series: [{
+            type: 'gauge', startAngle: 210, endAngle: -30, min: 0, max: 100,
+            radius: '92%', center: ['50%', '58%'],
+            progress: { show: true, width: 14, roundCap: true, itemStyle: { color: color } },
+            axisLine: { lineStyle: { width: 14, color: [[1, '#eef2f5']] } },
+            pointer: { show: false },
+            axisTick: { show: false },
+            splitLine: { show: false },
+            axisLabel: { show: false },
+            anchor: { show: false },
+            title: { show: false },
+            detail: {
+                valueAnimation: true, offsetCenter: [0, '-2%'],
+                formatter: '{value}%',
+                color: '#1f2937', fontSize: 26, fontWeight: 600
+            },
+            data: [{ value: rate }]
+        }]
+    }, true);
+}
+
+function renderAlarmTrendMini(trend) {
+    var c = _panelChart('alarmTrendMini');
+    if (!c) return;
+    trend = trend || [];
+    var sum = 0;
+    trend.forEach(function (p) { sum += Number(p.count) || 0; });
+    if (!trend.length || sum === 0) { c.setOption(_panelEmpty(), true); return; }
+    c.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: 40, right: 16, top: 18, bottom: 26 },
+        xAxis: {
+            type: 'category', boundaryGap: false,
+            data: trend.map(function (p) { return p.date; }),
+            axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+            axisLabel: { color: '#94a3b8', fontSize: 10 }
+        },
+        yAxis: {
+            type: 'value', minInterval: 1,
+            axisLabel: { color: '#94a3b8', fontSize: 10 },
+            splitLine: { lineStyle: { color: '#f1f5f9' } }
+        },
+        series: [{
+            type: 'line', smooth: true, symbolSize: 5,
+            data: trend.map(function (p) { return Number(p.count) || 0; }),
+            lineStyle: { width: 2.5, color: '#169F85' },
+            itemStyle: { color: '#169F85' },
+            areaStyle: {
+                color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                    { offset: 0, color: 'rgba(22,159,133,.28)' },
+                    { offset: 1, color: 'rgba(22,159,133,.02)' }
+                ])
+            }
+        }]
+    }, true);
+}
+
+function renderAlarmTypeMini(list) {
+    var c = _panelChart('alarmTypeMini');
+    if (!c) return;
+    list = (list || []).filter(function (x) { return (Number(x.count) || 0) > 0; });
+    var total = 0;
+    list.forEach(function (x) { total += Number(x.count) || 0; });
+    var hint = document.getElementById('alarmTypeTotal');
+    if (hint) hint.textContent = total ? (total + ' ' + _t('stats_unit', '条')) : '--';
+    if (!list.length) { c.setOption(_panelEmpty(), true); return; }
+    c.setOption({
+        color: PANEL_PALETTE,
+        tooltip: { trigger: 'item', formatter: '{b}<br/>{c} 条 ({d}%)' },
+        legend: {
+            type: 'scroll', orient: 'vertical', right: 4, top: 'middle',
+            itemWidth: 9, itemHeight: 9, textStyle: { fontSize: 11, color: '#64748b' }
+        },
+        series: [{
+            type: 'pie', radius: ['44%', '70%'], center: ['34%', '52%'],
+            itemStyle: { borderColor: '#fff', borderWidth: 2, borderRadius: 3 },
+            label: { show: false },
+            emphasis: { label: { show: true, fontSize: 12, fontWeight: 600, formatter: '{b}\n{d}%' } },
+            data: list.map(function (x) { return { name: x.name, value: Number(x.count) || 0 }; })
+        }]
+    }, true);
+}
+
+function pushResourceSample(cpu, mem, gpu) {
+    var d = new Date();
+    var p = function (n) { return n < 10 ? '0' + n : '' + n; };
+    var label = p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds());
+    var last = _resHistory.labels[_resHistory.labels.length - 1];
+    if (last === label) return;
+    _resHistory.labels.push(label);
+    _resHistory.cpu.push(Math.round(cpu));
+    _resHistory.mem.push(Math.round(mem));
+    _resHistory.gpu.push(gpu == null || isNaN(gpu) ? null : Math.round(gpu));
+    while (_resHistory.labels.length > 60) {
+        _resHistory.labels.shift();
+        _resHistory.cpu.shift();
+        _resHistory.mem.shift();
+        _resHistory.gpu.shift();
+    }
+    renderResourceTrend();
+}
+
+function renderResourceTrend() {
+    var c = _panelChart('resTrend');
+    if (!c) return;
+    var hint = document.getElementById('resTrendHint');
+    if (hint) {
+        hint.textContent = _resHistory.labels.length > 1
+            ? (_resHistory.labels.length + ' ' + _t('samples', '个采样点'))
+            : _t('res_collecting', '采集中');
+    }
+    if (_resHistory.labels.length < 2) {
+        c.setOption(_panelEmpty(_t('res_wait', '正在采集资源数据，每 10 秒记录一次…')), true);
+        return;
+    }
+    var hasGpu = _resHistory.gpu.some(function (v) { return v != null; });
+    var series = [
+        {
+            name: 'CPU', type: 'line', smooth: true, showSymbol: false,
+            data: _resHistory.cpu, lineStyle: { width: 2, color: '#169F85' },
+            itemStyle: { color: '#169F85' }
+        },
+        {
+            name: _t('metric_memory', '内存'), type: 'line', smooth: true, showSymbol: false,
+            data: _resHistory.mem, lineStyle: { width: 2, color: '#3b82f6' },
+            itemStyle: { color: '#3b82f6' }
+        }
+    ];
+    if (hasGpu) {
+        series.push({
+            name: 'GPU', type: 'line', smooth: true, showSymbol: false, connectNulls: true,
+            data: _resHistory.gpu, lineStyle: { width: 2, color: '#f59e0b' },
+            itemStyle: { color: '#f59e0b' }
+        });
+    }
+    c.setOption({
+        tooltip: { trigger: 'axis', valueFormatter: function (v) { return v + '%'; } },
+        legend: {
+            right: 8, top: 0, itemWidth: 12, itemHeight: 8,
+            textStyle: { fontSize: 11, color: '#64748b' }
+        },
+        grid: { left: 44, right: 16, top: 28, bottom: 24 },
+        xAxis: {
+            type: 'category', boundaryGap: false, data: _resHistory.labels,
+            axisLine: { lineStyle: { color: '#e2e8f0' } }, axisTick: { show: false },
+            axisLabel: { color: '#94a3b8', fontSize: 10, interval: 9 }
+        },
+        yAxis: {
+            type: 'value', min: 0, max: 100,
+            axisLabel: { color: '#94a3b8', fontSize: 10, formatter: '{value}%' },
+            splitLine: { lineStyle: { color: '#f1f5f9' } }
+        },
+        series: series
+    }, true);
+}
+
+function loadAlarmInsight() {
+    Api.get('/alarm/openStats', { days: 7 }).then(function (res) {
+        if (!res || res.code !== 1000) return;
+        var d = res.data || {};
+        renderAlarmTrendMini(d.trend || []);
+        renderAlarmTypeMini(d.by_type || []);
+    }).catch(function () {});
+}
+
+window.addEventListener('resize', function () {
+    Object.keys(_panelCharts).forEach(function (k) {
+        if (_panelCharts[k]) _panelCharts[k].resize();
+    });
+});
+
+function loadIndexData() {
+    Api.get('/index/openIndex').then(function(res) {
+        if (res.code !== 1000) return;
+        var app = res.appInfo || {};
+        var os = res.osInfo || {};
+
+        // 系统信息
+        document.getElementById('appVersion').textContent = app.project_version || '--';
+        document.getElementById('appFlag').textContent = app.project_flag || '--';
+        document.getElementById('appBuilt').textContent = app.project_built || '--';
+        document.getElementById('osSystem').textContent = os.system_name || os.os || '--';
+        document.getElementById('osMachine').textContent = os.machine_node || os.hostname || '--';
+
+        // 运行时长
+        if (app.start_timestamp) {
+            window._appStartTs = app.start_timestamp;
+            var uptimeSec = Math.floor(Date.now() / 1000) - app.start_timestamp;
+            document.getElementById('statUptime').textContent = formatUptime(uptimeSec);
+            var dt = new Date(app.start_timestamp * 1000);
+            var pad = function(n) { return n < 10 ? '0' + n : '' + n; };
+            document.getElementById('statStartTime').textContent =
+                _t('started_at', '启动于') + ' ' + dt.getFullYear() + '-' + pad(dt.getMonth()+1) + '-' + pad(dt.getDate()) +
+                ' ' + pad(dt.getHours()) + ':' + pad(dt.getMinutes());
+        }
+
+        // CPU
+        var cpuRate = Math.round((os.os_cpu_used_rate || 0) * 100);
+        document.getElementById('cpuText').textContent = cpuRate;
+        document.getElementById('cpuBar').style.width = cpuRate + '%';
+        document.getElementById('cpuCore').textContent = os.os_cpu_used_rate_str || '--';
+
+        // 内存
+        var memRate = Math.round((os.os_virtual_mem_used_rate || 0) * 100);
+        document.getElementById('memText').textContent = memRate;
+        document.getElementById('memBar').style.width = memRate + '%';
+        document.getElementById('memTotal').textContent = os.os_virtual_mem_used_rate_str || '--';
+
+        // 磁盘
+        var diskRate = Math.round((os.os_disk_used_rate || 0) * 100);
+        document.getElementById('diskText').textContent = diskRate;
+        document.getElementById('diskBar').style.width = diskRate + '%';
+        document.getElementById('diskTotal').textContent = os.os_disk_used_rate_str || '--';
+
+        // 资源趋势（近 10 分钟滚动窗口）
+        pushResourceSample(cpuRate, memRate, _lastGpuUtil);
+
+        // 刷新时间
+        var now = new Date();
+        var p = function(n) { return n < 10 ? '0' + n : '' + n; };
+        document.getElementById('resRefreshTime').textContent =
+            _t('updated_at', '更新于') + ' ' + p(now.getHours()) + ':' + p(now.getMinutes()) + ':' + p(now.getSeconds());
+    });
+}
+
+/* ========== 加载流统计 ========== */
+function loadStreamData() {
+    Api.get('/open/getStatisticsStream').then(function(res) {
+        if (res.code !== 1000) return;
+        var info = res.info || {};
+        var total = info.count || 0;
+        var online = info.forwardCount || 0;
+        var offline = total - online;
+        document.getElementById('statTotal').textContent = total;
+        document.getElementById('statOnline').textContent = online;
+        document.getElementById('statOffline').textContent = offline > 0 ? offline : 0;
+        renderOnlineGauge(total, online);
+    });
+}
+
+function loadMediaStatus() {
+    Api.get('/index/openMediaStatus').then(function(res) {
+        var badge = document.getElementById('zlmStatusBadge');
+        if (!badge) return;
+        if (!res || res.code !== 1000) {
+            badge.textContent = _t('dash_zlm_unknown', '未知');
+            badge.className = 'card-extra';
+            return;
+        }
+        var d = res.data || {};
+        if (d.running) {
+            badge.textContent = _t('dash_zlm_running', '运行中') + (d.pid ? ' · PID ' + d.pid : '');
+            badge.className = 'card-extra running';
+        } else {
+            badge.textContent = _t('dash_zlm_stopped', '未运行');
+            badge.className = 'card-extra stopped';
+        }
+        var startBtn = document.getElementById('btnZlmStart');
+        var stopBtn = document.getElementById('btnZlmStop');
+        if (startBtn) startBtn.disabled = !!d.running;
+        if (stopBtn) stopBtn.disabled = !d.running;
+    }).catch(function() {});
+}
+
+function mediaControl(action) {
+    var loading = document.getElementById('zlmLoading');
+    if (loading) { loading.classList.add('show'); loading.textContent = _t('processing', '处理中...'); }
+    Api.post('/index/openMediaControl', { action: action }).then(function(res) {
+        if (loading) loading.classList.remove('show');
+        showToast((res && res.msg) || _t('msg_unknown_error', '失败'), res && res.code === 1000 ? 'success' : 'error');
+        loadMediaStatus();
+        if (action !== 'stop') loadStreamData();
+    }).catch(function() {
+        if (loading) loading.classList.remove('show');
+        showToast(_t('msg_unknown_error', '网络错误'), 'error');
+    });
+}
+
+function formatBytes(value){
+    var bytes = Number(value) || 0;
+    if(bytes <= 0) return '0 B';
+    var units = ['B', 'KB', 'MB', 'GB', 'TB'];
+    var i = 0;
+    while(bytes >= 1024 && i < units.length - 1){ bytes /= 1024; i++; }
+    return (bytes >= 100 ? Math.round(bytes) : bytes.toFixed(1)) + ' ' + units[i];
+}
+
+function setAiTone(id, tone){
+    var el = document.getElementById(id);
+    if(el) el.className = 'ai-value' + (tone ? ' ' + tone : '');
+}
+
+var AI_LABEL_ZH = {
+    person: '人体', human: '人体', people: '人体', pedestrian: '行人',
+    car: '汽车', truck: '卡车', bus: '公交车', bicycle: '自行车', bike: '自行车',
+    motorcycle: '摩托车', umbrella: '雨伞', smoke: '烟雾', fire: '火焰',
+    helmet: '安全帽', hardhat: '安全帽', vest: '反光衣', dog: '狗', cat: '猫'
+};
+
+function labelZh(label){
+    if(!label) return '';
+    var key = String(label).trim().toLowerCase();
+    return AI_LABEL_ZH[key] || label;
+}
+
+function loadAiHealth(){
+    Api.get('/index/openHealth').then(function(res){
+        if(!res || res.code !== 1000) return;
+        var d = res.data || {};
+        var a = d.analysis || {};
+        var inf = d.inference || {};
+        var rec = d.recovery || {};
+        var alarms = d.alarms || {};
+        var retention = d.alarm_retention || {};
+
+        var badge = document.getElementById('aiHealthBadge');
+        var running = a.running || 0;
+        var unhealthy = a.unhealthy || 0;
+        var tone = '';
+        var badgeText = '待命中';
+        if(a.runtime_error){
+            tone = 'bad';
+            badgeText = '运行服务不可用';
+        }else if(running > 0){
+            if((inf.workers && !inf.workers_alive) || unhealthy > 0 || inf.backlog > 20 || inf.shed > 0 || inf.stalled > 0){
+                tone = 'warn';
+                badgeText = '部分异常';
+            }else{
+                tone = 'good';
+                badgeText = '运行正常';
+            }
+        }
+        if(badge){
+            badge.className = 'card-extra ' + tone;
+            badge.textContent = badgeText;
+        }
+
+        document.getElementById('aiRunning').textContent = running + ' / ' + (a.total_streams || 0) + ' 路';
+        setAiTone('aiRunning', running ? (unhealthy ? 'warn' : 'good') : '');
+        document.getElementById('aiHealthy').textContent = running
+            ? ('健康 ' + (a.healthy || 0) + ' · 异常 ' + unhealthy + ' · 抽帧 ' + (a.fps_avg || 0) + ' FPS/路')
+            : '尚无运行中的分析';
+
+        var workersCap = inf.workers_effective || inf.workers || 0;
+        document.getElementById('aiWorkers').textContent = (inf.workers_alive || 0) + ' / ' + workersCap;
+        setAiTone('aiWorkers', (inf.workers && !inf.workers_alive) ? 'bad' : '');
+        var backlog = '配置上限 ' + (inf.workers || 0) + ' · 排队 ' + (inf.backlog || 0);
+        if(inf.shed) backlog += ' · 降载 ' + inf.shed;
+        if(inf.memory_mb != null && inf.memory_mb > 0) {
+            backlog += ' · 内存 ' + (inf.memory_mb >= 1024
+                ? (inf.memory_mb / 1024).toFixed(1) + 'G'
+                : Math.round(inf.memory_mb) + 'M');
+        }
+        document.getElementById('aiBacklog').textContent = backlog;
+
+        var engineNames = (inf.engines || []).map(function(name){
+            return name === 'REMOTE_POOL' ? '共享池' : name;
+        }).join(' / ');
+        document.getElementById('aiEngines').textContent = engineNames || (running ? '--' : '空闲');
+        setAiTone('aiEngines', engineNames ? '' : '');
+        var engineBits = [];
+        if(!running && !inf.models){
+            engineBits.push('分析未运行，已配置 ' + (inf.workers || 0) + ' worker');
+        }else{
+            engineBits.push((inf.models || 0) + ' 模型');
+            if(inf.fps_total) engineBits.push('分析 ' + inf.fps_total + ' FPS');
+        }
+        if(inf.timeout) engineBits.push('累计超时 ' + inf.timeout);
+        if(inf.stalled) engineBits.push('卡死 ' + inf.stalled);
+        document.getElementById('aiEngineSub').textContent = engineBits.join(' · ');
+
+        var recovered = (rec.started || 0) + (rec.restarted || 0) + (rec.proxy_restored || 0);
+        document.getElementById('aiRecovery').textContent = rec.watchdog_running
+            ? (recovered + ' 次') : '未启用';
+        setAiTone('aiRecovery', (rec.errors || 0) ? 'warn' : '');
+        var recSub = '重连中 ' + (rec.reconnecting || 0) + ' 路';
+        if(rec.restarted) recSub += ' · 重建 ' + rec.restarted;
+        if(rec.proxy_restored) recSub += ' · 代理 ' + rec.proxy_restored;
+        if(rec.errors) recSub += ' · 失败 ' + rec.errors;
+        document.getElementById('aiRecoverySub').textContent = recSub;
+
+        document.getElementById('aiTodayAlarms').textContent = (alarms.today || 0) + ' 条';
+        var delivery = alarms.delivery || {};
+        var sent = delivery.delivered || 0;
+        var failed = (alarms.failed || 0) + (alarms.retrying || 0);
+        var alarmBits = ['近 1 小时 ' + (alarms.last_hour || 0), '已送达 ' + sent];
+        if(failed) alarmBits.push('待处理 ' + failed);
+        document.getElementById('aiAlarmDelivery').textContent = alarmBits.join(' · ');
+        setAiTone('aiTodayAlarms', failed ? 'warn' : '');
+
+        var recentBox = document.getElementById('aiRecentList');
+        if(recentBox){
+            var recent = alarms.recent || [];
+            if(!recent.length){
+                recentBox.innerHTML = '<div class="ai-recent-empty">最近没有报警</div>';
+            }else{
+                recentBox.innerHTML = recent.map(function(item){
+                    var tag = item.label || item.zone || '';
+                    return '<div class="ai-recent-row" title="前往报警中心" onclick="location.href=\'/alarm/index\'">'
+                        + '<span class="ai-recent-time">' + escapeHtml(item.time || '') + '</span>'
+                        + '<span class="ai-recent-name" title="' + escapeHtml(item.stream || '') + '">'
+                        + escapeHtml(item.stream || '未知摄像头') + '</span>'
+                        + (tag ? '<span class="ai-recent-tag">' + escapeHtml(labelZh(tag)) + '</span>' : '<span></span>')
+                        + '</div>';
+                }).join('');
+            }
+        }
+
+        document.getElementById('aiAlarmRetention').textContent = (retention.count || 0) + ' 条';
+        var limits = [];
+        limits.push(retention.retain_days ? ('≤' + retention.retain_days + '天') : '天数不限');
+        limits.push(retention.retain_max ? ('≤' + retention.retain_max + '条') : '条数不限');
+        document.getElementById('aiAlarmOldest').textContent = limits.join(' · ') +
+            (retention.oldest ? (' · 最早 ' + String(retention.oldest).slice(0, 10)) : '');
+
+        var rt = d.runtime || {};
+        var hsOnline = document.getElementById('hsOnline');
+        if (hsOnline) {
+            hsOnline.textContent = (rt.online || 0) + '/' + (rt.total || 0);
+            document.getElementById('hsAnalysing').textContent = rt.analysing || 0;
+            var degradedEl = document.getElementById('hsDegraded');
+            degradedEl.textContent = rt.degraded || 0;
+            degradedEl.parentNode.classList.toggle('bad', (rt.degraded || 0) > 0);
+            document.getElementById('hsUnconfigured').textContent = rt.unconfigured || 0;
+        }
+    }).catch(function(err){
+        console.error('loadAiHealth failed', err);
+        var badge = document.getElementById('aiHealthBadge');
+        if (badge && badge.textContent === '检测中…') badge.textContent = '数据异常';
+    });
+}
+
+/* ========== 刷新 ========== */
+function refreshDashboard() {
+    loadIndexData();
+    loadGpuData();
+    loadEngineLoad();
+    loadStreamData();
+    loadMediaStatus();
+    loadAiHealth();
+}
+
+/* ========== 初始化 ========== */
+renderGpuMetrics([], false);
+refreshDashboard();
+
+/* ========== 导出日志 ========== */
+function f_openExportLogs() {
+    var btn = document.getElementById('btnExportLogs');
+    var loading = document.getElementById('exportLogsLoading');
+    btn.disabled = true;
+    loading.classList.add('show');
+    Api.post('/system/openExportLogs', {}).then(function(res) {
+        btn.disabled = false;
+        loading.classList.remove('show');
+        if (res.code === 1000) {
+            var info = res.info || {};
+            var export_filename = info.export_filename;
+            if (export_filename) {
+                window.open('/storage/openDownload?filename=' + encodeURIComponent(export_filename));
+                showToast(res.msg, 'success');
+            } else {
+                showToast(_t('toast_export_no_filename', '导出失败：未获取到文件名'), 'error');
+            }
+        } else {
+            showToast(res.msg, 'error');
+        }
+    }).catch(function() {
+        btn.disabled = false;
+        loading.classList.remove('show');
+        showToast(_t('msg_unknown_error', '失败'), 'error');
+    });
+}
+
+/* ========== 重启软件（2026-10-11 新增） ========== */
+function f_confirmRestartApp() {
+    if (!confirm(_t('restart_app_confirm', '确定要重启软件吗？\n\n· 重启期间服务将短暂不可用（约 10~30 秒）\n· 运行中的布控分析会停止，重启后需手动重新启动\n\n点击「确定」开始重启。'))) {
+        return;
+    }
+    var btn = document.getElementById('btnRestartApp');
+    var loading = document.getElementById('restartAppLoading');
+    btn.disabled = true;
+    loading.textContent = _t('processing', '处理中...');
+    loading.classList.add('show');
+    fetch('/system/openRestart', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': (document.querySelector('meta[name="csrf-token"]') || {}).content || ''
+        }
+    }).then(function(res) { return res.json(); }).then(function(res) {
+        if (1000 === res.code) {
+            f_waitRestartAndReload(0);
+        } else {
+            btn.disabled = false;
+            loading.classList.remove('show');
+            showToast(res.msg || _t('msg_unknown_error', '失败'), 'error');
+        }
+    }).catch(function() {
+        // 请求异常也继续轮询（服务可能已开始重启）
+        f_waitRestartAndReload(0);
+    });
+}
+
+function f_waitRestartAndReload(n) {
+    var tip = document.getElementById('restartAppLoading');
+    var showTip = function(txt) {
+        if (tip) { tip.textContent = txt; tip.classList.add('show'); }
+    };
+    showTip(_t('restart_app_waiting', '软件重启中，请稍候…'));
+    // 服务已停止响应：切换到轮询恢复
+    var poll = function(attempt) {
+        fetch('/', { cache: 'no-store' }).then(function(res) {
+            if (res.ok) {
+                showTip(_t('restart_app_done', '重启完成，正在刷新…'));
+                setTimeout(function() { location.reload(); }, 600);
+            } else if (attempt < 60) {
+                setTimeout(function() { poll(attempt + 1); }, 2000);
+            } else {
+                showTip(_t('restart_app_timeout', '等待超时，请手动刷新页面'));
+            }
+        }).catch(function() {
+            if (attempt < 60) {
+                setTimeout(function() { poll(attempt + 1); }, 2000);
+            } else {
+                showTip(_t('restart_app_timeout', '等待超时，请手动刷新页面'));
+            }
+        });
+    };
+    // 先给服务 2 秒退出时间，再开始轮询
+    setTimeout(function() { poll(n); }, 2000);
+}
+
+/* ========== 定时刷新（系统信息 10s，运行时长 1s） ========== */
+setInterval(loadIndexData, 10000);
+loadAlarmInsight();
+setInterval(loadAlarmInsight, 60000);
+setInterval(loadGpuData, 10000);
+setInterval(loadEngineLoad, 10000);
+setInterval(loadStreamData, 10000);
+setInterval(loadMediaStatus, 8000);
+setInterval(loadAiHealth, 10000);
+setInterval(function() {
+    if (window._appStartTs) {
+        var sec = Math.floor(Date.now() / 1000) - window._appStartTs;
+        document.getElementById('statUptime').textContent = formatUptime(sec);
+    }
+}, 1000);
+</script>
+{% endblock %}

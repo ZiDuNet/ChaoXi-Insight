@@ -1,0 +1,2462 @@
+{% extends "app/base.html" %}
+{% load static %}
+
+{% block title %}{{ T.page_stream|default:'视频管理' }} - {{ settings.name|default:"ChaoXi Insight" }}{% endblock %}
+{% block nav_stream %}active{% endblock %}
+{% block page_title %}{{ T.page_stream|default:'视频管理' }}{% endblock %}
+
+{% block extra_head %}
+<link rel="stylesheet" href="{% static 'lib/css/stream-tree.css' %}?v=20261125-stream22">
+<style>
+/* 分组卡片 */
+.sg-wrap { display: flex; flex-direction: column; gap: 10px; }
+.sg-group {
+    background: #fff;
+    border: 1px solid var(--c-border-light, #eef2f5);
+    border-radius: 8px;
+    overflow: hidden;
+}
+.sg-head {
+    display: flex;
+    align-items: center;
+    padding: 4px 16px;
+    background: #fff;
+    border-bottom: 1px solid var(--c-border-light, #eef2f5);
+    gap: 10px;
+}
+.sg-device {
+    font-size: 13px;
+    font-weight: 600;
+    color: #1f2937;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1;
+}
+.sg-device::before {
+    content: '';
+    display: inline-block;
+    width: 3px;
+    height: 14px;
+    background: #169F85;
+    border-radius: 2px;
+}
+.sg-count {
+    background: #e6f7f3;
+    color: #0e7a65;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 8px;
+    border-radius: 10px;
+    min-width: 22px;
+    text-align: center;
+}
+.sg-toggle {
+    width: 28px; height: 28px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .2s;
+    flex-shrink: 0;
+    padding: 0;
+}
+.sg-toggle:hover { border-color: #169F85; color: #169F85; background: #f0f9f6; }
+.sg-toggle svg { width: 14px; height: 14px; transition: transform .25s; }
+.sg-toggle.open svg { transform: rotate(180deg); }
+.sg-body {
+    max-height: 0;
+    overflow: hidden;
+    transition: max-height .35s ease;
+}
+.sg-body.open {
+    max-height: 2000px;
+}
+.sg-body .data-table { margin: 0; table-layout: fixed; width: 100%; min-width: 0; }
+.sg-body .table-wrap { padding: 0; }
+.sg-body .data-table td {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+/* ID */
+.sg-body .data-table th:nth-child(1),
+.sg-body .data-table td:nth-child(1) { width: 56px; }
+/* 编号 */
+.sg-body .data-table th:nth-child(2),
+.sg-body .data-table td:nth-child(2) { width: 12%; }
+/* 接入协议 */
+.sg-body .data-table th:nth-child(3),
+.sg-body .data-table td:nth-child(3) { width: 9%; }
+/* 名称 */
+.sg-body .data-table th:nth-child(4),
+.sg-body .data-table td:nth-child(4) { width: 26%; }
+/* IP */
+.sg-body .data-table th:nth-child(5),
+.sg-body .data-table td:nth-child(5) { width: 12%; }
+/* 状态 */
+.sg-body .data-table th:nth-child(6),
+.sg-body .data-table td:nth-child(6) { width: 6%; }
+/* 更新时间 */
+.sg-body .data-table th:nth-child(7),
+.sg-body .data-table td:nth-child(7) { width: 13%; }
+/* 操作 */
+.sg-body .data-table th:nth-child(8),
+.sg-body .data-table td:nth-child(8) { width: 136px; }
+/* 操作列图标按钮 */
+.act-bar { display: flex; gap: 2px; align-items: center; justify-content: center; }
+.row-more-wrap { display: flex; }
+.row-menu {
+    display: none;
+    position: absolute;
+    z-index: 300;
+    min-width: 160px;
+    padding: 4px;
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    box-shadow: 0 8px 24px rgba(15, 23, 42, .14);
+}
+.row-menu.show { display: block; }
+.row-menu-item {
+    display: block;
+    width: 100%;
+    text-align: left;
+    padding: 7px 10px;
+    border: 0;
+    border-radius: 6px;
+    background: transparent;
+    color: #374151;
+    font-size: 12.5px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+.row-menu-item:hover { background: #f1f5f9; color: #0e7a65; }
+.row-menu-item.danger { color: #b91c1c; }
+.row-menu-item.danger:hover { background: #fef2f2; color: #b91c1c; }
+.row-menu-sep { height: 1px; margin: 4px 6px; background: #f1f5f9; }
+.act-btn {
+    width: 30px; height: 30px;
+    border-radius: 6px;
+    border: none;
+    background: transparent;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all .15s;
+    color: #6b7280;
+    padding: 0;
+    text-decoration: none;
+}
+.act-btn:hover { background: #f3f4f6; color: #169F85; }
+.act-btn[disabled] { opacity: .35; cursor: not-allowed; pointer-events: none; }
+.act-btn.act-danger:hover { background: #fef2f2; color: #b91c1c; }
+.act-btn.act-on { color: #169F85; }
+.act-btn.act-on:hover { background: #e6f7f3; }
+.act-btn.act-rec-on { color: #dc2626; position: relative; }
+.act-btn.act-rec-on:hover { background: #fef2f2; }
+.act-btn.act-rec-on::after {
+    content: ''; position: absolute; top: 4px; right: 4px;
+    width: 6px; height: 6px; border-radius: 50%; background: #ef4444;
+    box-shadow: 0 0 0 2px #fff; animation: recPulse 1.4s infinite;
+}
+.act-btn.act-rec-idle { color: #d97706; }
+.act-btn.act-rec-idle:hover { background: #fffbeb; }
+.act-btn svg { width: 16px; height: 16px; pointer-events: none; }
+@keyframes recPulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+/* 状态指示点 */
+.si { display: inline-block; width: 8px; height: 8px; border-radius: 50%; vertical-align: middle; }
+.si-on { background: #22c55e; box-shadow: 0 0 4px rgba(34,197,94,.4); }
+.si-off { background: #d1d5db; }
+/* 运行状态：接入 / 解码 / 推理 / 布控 四段 */
+.rt-cell { display: inline-flex; flex-direction: column; gap: 3px; cursor: pointer; line-height: 1.25; }
+.rt-dots { display: inline-flex; gap: 3px; }
+.rt-dot { width: 7px; height: 7px; border-radius: 50%; background: #e5e7eb; }
+.rt-dot.on { background: #22c55e; }
+.rt-dot.warn { background: #f59e0b; }
+.rt-dot.bad { background: #ef4444; }
+.rt-text { font-size: 11.5px; color: #6b7280; white-space: nowrap; }
+.rt-text.ok { color: #0e7a65; }
+.rt-text.warn { color: #b45309; }
+.rt-text.bad { color: #b91c1c; }
+.rt-drawer { position: fixed; inset: 0; z-index: 900; display: none; }
+.rt-drawer.show { display: block; }
+.rt-drawer-mask { position: absolute; inset: 0; background: rgba(15,23,42,.35); }
+.rt-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(560px, 94vw); background: #fff;
+    box-shadow: -8px 0 30px rgba(15,23,42,.18); display: flex; flex-direction: column; }
+.rt-panel-head { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid #eef2f5; }
+.rt-panel-head h3 { margin: 0; font-size: 15px; flex: 1; }
+.rt-close { border: 0; background: transparent; font-size: 22px; line-height: 1; color: #9ca3af; cursor: pointer; }
+.rt-panel-body { flex: 1; overflow: auto; padding: 16px 18px 24px; }
+.rt-summary { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px;
+    background: #f8fafc; border: 1px solid #eef2f5; margin-bottom: 14px; }
+.rt-badge { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
+.rt-badge.ok { background: #e6f7f3; color: #0e7a65; }
+.rt-badge.warn { background: #fffbeb; color: #b45309; }
+.rt-badge.bad { background: #fef2f2; color: #b91c1c; }
+.rt-chain { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
+.rt-stage { border: 1px solid #eef2f5; border-radius: 10px; padding: 10px; background: #fff; }
+.rt-stage-title { font-size: 11px; color: #9ca3af; margin-bottom: 4px; }
+.rt-stage-value { font-size: 13px; font-weight: 600; color: #111827; }
+.rt-stage-sub { font-size: 11px; color: #6b7280; margin-top: 2px; word-break: break-all; }
+.rt-section { margin-top: 16px; }
+.rt-section-title { font-size: 12px; font-weight: 600; color: #374151; margin-bottom: 8px; }
+.rt-zone { display: flex; align-items: center; gap: 8px; padding: 7px 0; border-bottom: 1px dashed #f1f5f9; font-size: 12px; }
+.rt-zone:last-child { border-bottom: 0; }
+.rt-zone-name { flex: 1; color: #374151; }
+.rt-zone-state { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: #f3f4f6; color: #6b7280; }
+.rt-zone-state.ok { background: #e6f7f3; color: #0e7a65; }
+.rt-zone-state.bad { background: #fef2f2; color: #b91c1c; }
+.rt-actions { display: flex; gap: 8px; margin-top: 18px; flex-wrap: wrap; }
+.rt-steps { margin-top: 10px; font-size: 12px; }
+.rt-step { display: flex; gap: 8px; padding: 6px 0; border-bottom: 1px dashed #f1f5f9; }
+.rt-step-ok { color: #0e7a65; }
+.rt-step-bad { color: #b91c1c; }
+.rt-step-ms { color: #9ca3af; margin-left: auto; }
+.sg-empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: #9ca3af;
+    font-size: 14px;
+    background: #fff;
+    border-radius: 8px;
+    border: 1px solid var(--c-border-light, #eef2f5);
+}
+/* 批量操作下拉 */
+.batch-dropdown { position: relative; display: inline-block; }
+.batch-btn {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid #d1d5db;
+    background: #fff;
+    color: #374151;
+    font-size: 13px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    transition: all .15s;
+}
+.batch-btn:hover { border-color: #169F85; color: #169F85; }
+.batch-btn svg { width: 12px; height: 12px; transition: transform .2s; }
+.batch-dropdown.open .batch-btn svg { transform: rotate(180deg); }
+.batch-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 4px);
+    background: #fff;
+    border: 1px solid #e5e7eb;
+    border-radius: 8px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.1);
+    min-width: 160px;
+    z-index: 100;
+    padding: 4px 0;
+    display: none;
+}
+.batch-dropdown.open .batch-menu { display: block; }
+.batch-menu-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    font-size: 13px;
+    color: #374151;
+    cursor: pointer;
+    transition: background .1s;
+    border: none;
+    background: none;
+    width: 100%;
+    text-align: left;
+}
+.batch-menu-item:hover { background: #f3f4f6; }
+.batch-menu-item.danger { color: #b91c1c; }
+.batch-menu-item.danger:hover { background: #fef2f2; }
+.batch-menu-item svg { width: 14px; height: 14px; flex-shrink: 0; }
+.batch-menu-sep { height: 1px; background: #e5e7eb; margin: 4px 0; }
+.tag-group { display:inline-block; margin-left:6px; padding:1px 6px; border-radius:8px; background:#e6f7f3; color:#0e7a65; font-size:10px; vertical-align:middle; }
+.group-toolbar { display:flex; gap:6px; align-items:center; flex-wrap:wrap; padding:10px; border:1px dashed #d1d5db; border-radius:7px; margin-bottom:12px; background:#fafbfc; }
+.group-toolbar input { padding:6px 8px; border:1px solid #dfe3e8; border-radius:5px; font-size:12px; }
+.group-action { border:1px solid #e5e7eb; background:#fff; color:#4b5563; border-radius:4px; padding:3px 6px; font-size:10px; cursor:pointer; }
+.group-action:hover { border-color:#169F85; color:#0e7a65; background:#f0f9f6; }
+.group-action.danger:hover { border-color:#fca5a5; color:#b91c1c; background:#fef2f2; }
+.group-manager-table td { vertical-align: middle !important; }
+.group-manager-table .group-name { font-weight: 600; color: #1f2937; }
+.group-manager-table .group-desc { max-width: 240px; white-space: normal; color: #6b7280; font-size: 11px; }
+.group-manager-table .group-count { display: inline-flex; min-width: 26px; justify-content: center; padding: 2px 7px; border-radius: 10px; background: #e6f7f3; color: #0e7a65; font-size: 11px; font-weight: 600; }
+.group-manager-table .group-actions { display: flex; gap: 4px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
+.group-manager-table select.group-run-select { width: 108px; padding: 4px 6px; border: 1px solid #dfe3e8; border-radius: 4px; font-size: 11px; }
+.group-editor { display: grid; grid-template-columns: 1fr 1.6fr auto; gap: 8px; align-items: end; padding: 10px; border: 1px dashed #d1d5db; border-radius: 7px; background: #fafbfc; margin-bottom: 12px; }
+.group-editor .form-group { margin: 0; }
+.group-editor .form-input { padding: 6px 8px; font-size: 12px; }
+.group-editor .btn { height: 30px; white-space: nowrap; }
+@media (max-width: 720px) {
+    .group-editor { grid-template-columns: 1fr; }
+}
+
+/* ========== 弹框表单紧凑样式 ========== */
+.modal .form-group { margin-bottom: 10px; }
+.modal .form-label { font-size: 12px; margin-bottom: 4px; }
+.modal .form-input, .modal .form-select { padding: 5px 8px; font-size: 12px; }
+.modal .form-textarea { min-height: 48px; padding: 5px 8px; font-size: 12px; }
+.modal .form-row { gap: 10px; }
+/* 隐藏用户名和密码输入框 */
+.modal .form-group.hide-field { display: none; }
+
+/* ========== 美化文件选择框 ========== */
+.file-input-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 4px 4px 4px 10px;
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-md);
+    background: var(--c-surface);
+    transition: border-color var(--tr);
+}
+.file-input-wrap:hover { border-color: var(--c-border-strong, #d1d5db); }
+.file-input-wrap:focus-within { border-color: var(--c-text); }
+.file-input-hidden { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+.file-input-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 14px;
+    background: #f3f4f6;
+    color: var(--c-text);
+    border: 1px solid var(--c-border);
+    border-radius: var(--r-sm);
+    font-size: 12px;
+    cursor: pointer;
+    user-select: none;
+    transition: background var(--tr), border-color var(--tr);
+    flex-shrink: 0;
+}
+.file-input-trigger:hover { background: #e5e7eb; border-color: #d1d5db; }
+.file-input-trigger:active { background: #d1d5db; }
+.file-input-btn-text { line-height: 1; }
+.file-input-name {
+    flex: 1;
+    font-size: 12px;
+    color: var(--c-text-tertiary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    line-height: 1.4;
+}
+.file-input-name.has-file { color: var(--c-text); }
+
+/* ========== 添加/编辑视频弹框（对齐布控管理弹框尺寸） ========== */
+#streamModal.modal-overlay {
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, .35);
+    backdrop-filter: blur(4px);
+    overflow: hidden;
+}
+#streamModal .stream-form-modal {
+    width: min(900px, 94vw);
+    max-width: min(900px, 94vw);
+    max-height: 86vh;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: 12px;
+    border: 1px solid var(--c-border, #e2e8f0);
+    box-shadow: 0 16px 48px rgba(0, 0, 0, .12);
+    animation: streamModalIn .22s ease;
+}
+@keyframes streamModalIn {
+    from { opacity: 0; transform: scale(.98) translateY(6px); }
+    to { opacity: 1; transform: none; }
+}
+#streamModal .modal-header {
+    padding: 14px 20px;
+    background: linear-gradient(135deg, #f8fbfa 0%, #f0f9f6 100%);
+    flex-shrink: 0;
+}
+#streamModal .modal-title {
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+#streamModal .modal-title::before {
+    content: '';
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #169F85;
+    box-shadow: 0 0 0 3px rgba(22, 159, 133, .15);
+    flex-shrink: 0;
+}
+#streamModal .modal-close {
+    width: 32px;
+    height: 32px;
+    border: 1px solid var(--c-border, #e2e8f0);
+    border-radius: 8px;
+    background: #fff;
+}
+#streamModal .modal-close:hover {
+    border-color: #169F85;
+    color: #169F85;
+    background: #f0f9f6;
+}
+#streamModal .modal-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 16px 20px;
+    max-height: none;
+}
+#streamModal .modal-footer {
+    padding: 12px 20px;
+    flex-shrink: 0;
+    background: linear-gradient(135deg, #f8fbfa 0%, #f0f9f6 100%);
+}
+#streamModal .collapse-section { margin-bottom: 10px; }
+#streamModal .collapse-header { padding: 8px 12px; font-size: 12px; }
+#streamModal .collapse-body { padding: 10px 12px 4px; }
+/* 广铁接入弹窗 */
+#gtModal .gt-modal { width: 880px; max-width: 96vw; }
+#gtModal .gt-body { display: grid; grid-template-columns: 260px 1fr; gap: 14px; padding: 16px 20px; min-height: 460px; }
+.gt-left { border: 1px solid var(--c-border-light, #eef2f5); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+.gt-left-head { padding: 10px 12px; font-size: 12px; font-weight: 600; color: #1f2937; background: #f8fafc; border-bottom: 1px solid #eef2f5; }
+.gt-region-tree { flex: 1; overflow: auto; max-height: 420px; padding: 6px 0; }
+.gt-region-item { padding: 6px 12px 6px 8px; cursor: pointer; font-size: 12.5px; color: #4b5563; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.gt-region-item:hover { background: #f0f9f6; }
+.gt-region-item.active { background: #e6f7f3; color: #0e7a65; font-weight: 600; }
+.gt-region-item .gt-arrow { width: 12px; display: inline-block; color: #9ca3af; flex-shrink: 0; }
+.gt-region-item .gt-arrow.clickable { cursor: pointer; }
+.gt-region-item .gt-region-name { flex: 1; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.gt-region-children { padding-left: 14px; }
+.gt-right { display: flex; flex-direction: column; min-width: 0; }
+.gt-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.gt-toolbar input[type=text] { flex: 1; height: 30px; padding: 4px 9px; border: 1px solid #dfe3e8; border-radius: 6px; font-size: 12px; }
+.gt-toolbar label { font-size: 12px; color: #4b5563; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
+.gt-camera-list { flex: 1; overflow: auto; max-height: 420px; border: 1px solid #eef2f5; border-radius: 8px; }
+.gt-camera-item { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid #f3f4f6; font-size: 12.5px; }
+.gt-camera-item:hover { background: #f9fafb; }
+.gt-camera-item .gt-cam-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gt-camera-item .gt-cam-sub { color: #9ca3af; font-size: 11px; }
+#gtModal .modal-footer { display: flex; align-items: center; gap: 10px; }
+#gtModal .gt-selected { flex: 1; font-size: 12px; color: #0e7a65; }
+
+/* 添加设备：协议 Tab */
+.proto-tabs {
+    display: flex; align-items: center; gap: 4px; flex-wrap: wrap;
+    margin: 2px 0 14px; padding-bottom: 0;
+    border-bottom: 1px solid #eef2f5;
+}
+.proto-tab {
+    position: relative; top: 1px;
+    padding: 7px 15px; font-size: 13px; color: #6b7280;
+    background: transparent; border: 1px solid transparent; border-bottom: none;
+    border-radius: 8px 8px 0 0; cursor: pointer; transition: all .15s ease;
+}
+.proto-tab:hover { color: #0e7a65; background: #f5fbf9; }
+.proto-tab.active {
+    color: #0e7a65; font-weight: 600; background: #fff;
+    border-color: #e6ebf0; border-bottom-color: #fff;
+}
+.proto-tab.active::after {
+    content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px;
+    height: 2px; background: #169F85; border-radius: 2px;
+}
+.proto-tab-hint { margin-left: auto; font-size: 11px; color: #9ca3af; padding-bottom: 4px; }
+.proto-panel { display: none; margin-bottom: 12px; }
+.proto-panel.active { display: block; }
+.proto-hint {
+    margin-top: 4px; padding: 7px 10px; font-size: 11px; line-height: 1.6;
+    color: #6b7280; background: #f8fafc; border: 1px dashed #e2e8f0; border-radius: 6px;
+}
+.xm-channel-row {
+    display: grid; grid-template-columns: 58px 1fr 116px; gap: 8px;
+    align-items: center; margin-bottom: 8px;
+}
+.xm-channel-row .xm-label { font-size: 12px; color: #4b5563; }
+.xm-channel-row .form-input, .xm-channel-row .form-select { height: 32px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="stream-page">
+<div class="stream-shell">
+<aside class="stream-tree" id="streamTree">
+    <div class="tree-empty">分类加载中…</div>
+</aside>
+<div class="stream-main">
+<!-- 页面头部 -->
+<div class="page-head">
+    <div class="page-head-title">{{ T.page_stream|default:'视频管理' }}</div>
+    <div class="page-head-right">
+        <button class="btn" onclick="openGroupManager()">分组管理</button>
+        <button class="btn" onclick="openOnvifModal()">{{ T.btn_onvif_discover|default:'ONVIF 发现' }}</button>
+        <button class="btn" onclick="exportFile()">{{ T.btn_export|default:'↓ 导出' }}</button>
+        <button class="btn" onclick="openImportModal()">{{ T.btn_import|default:'↑ 导入' }}</button>
+        <button class="btn btn-primary" onclick="openAddModal()">{{ T.btn_add_video|default:'+ 添加视频' }}</button>
+        <button class="btn" onclick="openGtModal()" style="background:#f59e0b;color:#fff;border-color:#f59e0b">广铁</button>
+    </div>
+</div>
+
+{% include "app/stream/_view_tabs.html" with view="list" %}
+
+<!-- 搜索栏 -->
+<div class="card mb-16">
+    <div class="card-body">
+        <div class="search-bar">
+            <div class="search-input-wrap">
+                <span class="search-icon">🔍</span>
+                <input type="search" class="form-input" id="searchText" name="searchText" autocomplete="off" readonly onfocus="this.removeAttribute('readonly')" placeholder="{{ T.placeholder_search_stream|default:'输入名称或编号搜索' }}" onkeypress="if(event.key==='Enter')loadList(1)">
+            </div>
+            <select class="form-select" id="searchStatus" style="width:140px" onchange="loadList(1)">
+                <option value="-1">{{ T.filter_all_status|default:'全部状态' }}</option>
+                <option value="1">{{ T.status_forwarding|default:'转发中' }}</option>
+                <option value="0">{{ T.status_not_forwarding|default:'未转发' }}</option>
+            </select>
+            <select class="form-select" id="searchGroup" style="display:none" onchange="loadList(1)">
+                <option value="-1">全部分组</option>
+                <option value="0">未分组</option>
+            </select>
+            <button class="btn btn-primary" onclick="loadList(1)">{{ T.btn_search|default:'搜索' }}</button>
+            <button class="btn" onclick="resetSearch()">{{ T.btn_reset|default:'重置' }}</button>
+            <img id="searchLoading" src="{% static 'images/load.gif' %}" alt="loading" style="display:none;height:20px;margin-left:8px;vertical-align:middle">
+            <span style="flex:1"></span>
+            <button class="btn" onclick="loadList()">{{ T.btn_refresh_symbol|default:'↻ 刷新' }}</button>
+            <div class="batch-dropdown" id="batchDropdown">
+                <button class="batch-btn" onclick="toggleBatchMenu()">
+                    {{ T.btn_batch_ops|default:'批量操作' }}
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>
+                </button>
+                <div class="batch-menu">
+                    <button class="batch-menu-item" onclick="handleAllProxy('add')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><polygon points="10 8 16 12 10 16" fill="currentColor" stroke="none"/></svg>
+                        {{ T.batch_start_all_forward|default:'全部开启转发' }}
+                    </button>
+                    <button class="batch-menu-item" onclick="handleAllProxy('del')">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+                        {{ T.batch_stop_all_forward|default:'全部停止转发' }}
+                    </button>
+                    <div class="batch-menu-sep"></div>
+                    <button class="batch-menu-item" onclick="migrateAllDecoders()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M7 4l-3 3 3 3M20 17H4m13-3l3 3-3 3"/></svg>
+                        全部切换为自动硬解
+                    </button>
+                    <div class="batch-menu-sep"></div>
+                    <button class="batch-menu-item danger" onclick="deleteAll()">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                        {{ T.batch_delete_all|default:'全部删除' }}
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 分组列表 -->
+<div id="groupContainer" class="sg-wrap"></div>
+<div style="margin-top:12px">
+    <div class="pagination" id="pagination"></div>
+</div>
+</div><!-- /stream-main -->
+</div><!-- /stream-shell -->
+
+{% include "app/stream/_ai_modal.html" %}
+{% include "app/stream/_player_modal.html" %}
+
+<!-- ========== 添加/编辑弹窗 ========== -->
+<div class="modal-overlay" id="streamModal" onclick="if(event.target===this)closeModal('streamModal')">
+    <div class="modal stream-form-modal">
+        <div class="modal-header">
+            <span class="modal-title" id="streamModalTitle">添加视频</span>
+            <button class="modal-close" onclick="closeModal('streamModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <form id="streamForm" onsubmit="return submitStreamForm(event)">
+                <!-- 基本信息 -->
+                <div class="form-row">
+                    <div class="form-group" id="codeGroup">
+                        <label class="form-label" id="codeLabel">{{ T.label_code|default:'编号' }} <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="f_code" readonly>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">{{ T.label_name|default:'名称' }} <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="f_nickname" placeholder="{{ T.placeholder_enter_name|default:'请输入名称' }}" maxlength="50">
+                    </div>
+                </div>
+
+                <input type="hidden" id="f_pull_stream_type" value="1">
+
+                <div class="proto-tabs" id="protoTabs">
+                    <button type="button" class="proto-tab active" data-proto="pull" onclick="switchProtoTab('pull')">拉流</button>
+                    <button type="button" class="proto-tab" data-proto="onvif" onclick="switchProtoTab('onvif')">ONVIF</button>
+                    <button type="button" class="proto-tab" data-proto="rtmp" onclick="switchProtoTab('rtmp')">RTMP</button>
+                    <button type="button" class="proto-tab" data-proto="gb28181" onclick="switchProtoTab('gb28181')">GB28181</button>
+                    <button type="button" class="proto-tab" data-proto="xiaomi" onclick="switchProtoTab('xiaomi')">小米</button>
+                    <span class="proto-tab-hint" id="protoTabHint"></span>
+                </div>
+
+                <!-- 拉流 -->
+                <div class="proto-panel active" data-proto="pull">
+                    <div class="form-group">
+                        <label class="form-label">{{ T.label_stream_url|default:'直播流地址' }} <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="f_pull_stream_url" placeholder="rtsp:// / rtmp:// / http:// ...">
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_stream_ip|default:'直播流IP' }}（选填）</label>
+                            <input type="text" class="form-input" id="f_pull_stream_ip" placeholder="{{ T.placeholder_stream_ip|default:'如 192.168.1.100' }}">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">RTSP 端口</label>
+                            <input type="number" class="form-input" id="f_pull_stream_port" placeholder="554" value="0">
+                        </div>
+                        <div class="form-group hide-field">
+                            <label class="form-label">{{ T.label_username|default:'用户名' }}</label>
+                            <input type="text" class="form-input" id="f_pull_stream_username" placeholder="{{ T.placeholder_onvif_username|default:'可选' }}">
+                        </div>
+                        <div class="form-group hide-field">
+                            <label class="form-label">{{ T.label_password|default:'密码' }}</label>
+                            <input type="text" class="form-input" id="f_pull_stream_password" placeholder="{{ T.placeholder_onvif_password|default:'可选' }}">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- ONVIF 一站式 -->
+                <div class="proto-panel" data-proto="onvif">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">设备 IP <span class="required">*</span></label>
+                            <div style="display:flex;gap:6px">
+                                <input type="text" class="form-input" id="f_onvif_ip" placeholder="192.168.1.64">
+                                <button type="button" class="btn" style="white-space:nowrap" onclick="scanOnvifFromForm()">扫描局域网</button>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">ONVIF 端口</label>
+                            <input type="number" class="form-input" id="f_onvif_port" value="80">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">RTSP 端口</label>
+                            <input type="number" class="form-input" id="f_onvif_rtsp_port" value="554">
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_username|default:'用户名' }}</label>
+                            <input type="text" class="form-input" id="f_onvif_user" placeholder="admin">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_password|default:'密码' }}</label>
+                            <input type="text" class="form-input" id="f_onvif_pass" placeholder="请输入设备密码">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">鉴权方式</label>
+                            <select class="form-select" id="f_onvif_auth_mode">
+                                <option value="wssecurity">WS-Security（推荐）</option>
+                                <option value="digest">Digest</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="proto-hint">提交时会自动通过 ONVIF 获取真实 RTSP 地址并补全账号密码；探测失败可切到「拉流」手填。</div>
+                </div>
+
+                <!-- RTMP -->
+                <div class="proto-panel" data-proto="rtmp">
+                    <div class="form-group">
+                        <label class="form-label">RTMP 推流/拉流地址 <span class="required">*</span></label>
+                        <input type="text" class="form-input" id="f_rtmp_url" placeholder="rtmp://host/app/stream">
+                    </div>
+                    <div class="proto-hint">支持 RTMP 源站地址；转发后自动提供 RTSP / FLV / HLS / WebRTC 播放地址。</div>
+                </div>
+
+                <!-- GB28181 -->
+                <div class="proto-panel" data-proto="gb28181">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">国标设备 ID <span class="required">*</span></label>
+                            <input type="text" class="form-input" id="f_gb_device_id" placeholder="20 位国标编号，如 34020000001320000001" maxlength="50">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_username|default:'用户名' }}</label>
+                            <input type="text" class="form-input" id="f_gb_username" value="平台分配" disabled>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_password|default:'密码' }}</label>
+                            <input type="text" class="form-input" id="f_gb_password" value="平台分配" disabled>
+                        </div>
+                    </div>
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">通道检索周期（秒）</label>
+                            <input type="number" class="form-input" id="f_gb_channel_scan_interval" min="30" step="30" value="3600">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">流传输模式</label>
+                            <select class="form-select" id="f_gb_transport_mode">
+                                <option value="0">自动（跟随平台）</option>
+                                <option value="1">UDP</option>
+                                <option value="2">TCP 被动</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">收流 IP（可填域名）</label>
+                            <input type="text" class="form-input" id="f_gb_receive_ip" placeholder="留空使用平台地址">
+                        </div>
+                    </div>
+                    <div class="proto-hint">设备注册后会自动同步通道目录；这里先登记设备，通道会按检索周期刷新。TCP 主动暂未支持。</div>
+                </div>
+
+                <!-- 小米 -->
+                <div class="proto-panel" data-proto="xiaomi">
+                    <div class="form-row">
+                        <div class="form-group">
+                            <label class="form-label">通道数量</label>
+                            <select class="form-select" id="f_xiaomi_channel_count" onchange="renderXiaomiChannels()">
+                                <option value="1">1 通道</option>
+                                <option value="2">2 通道</option>
+                                <option value="3">3 通道</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">小米账号</label>
+                            <button type="button" class="btn" style="width:100%" onclick="showToast('小米设备需先在小米开放平台授权，当前版本支持按通道填写 RTSP 地址接入', 'warning')">打开小米设备管理</button>
+                        </div>
+                    </div>
+                    <div id="xiaomiChannels"></div>
+                    <div class="proto-hint">小米摄像头需在开放平台开启 RTSP/ONVIF 能力；添加后每个通道生成一路独立视频。</div>
+                </div>
+
+                <!-- 通用接入选项 -->
+                <div class="form-row" id="rowTransport">
+                    <div class="form-group">
+                        <label class="form-label">流传输模式</label>
+                        <select class="form-select" id="f_pull_transport">
+                            <option value="tcp">TCP（推荐）</option>
+                            <option value="udp">UDP</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">取流模式</label>
+                        <select class="form-select" id="f_fetch_mode">
+                            <option value="native">自动（ZLM 原生，推荐）</option>
+                            <option value="ffmpeg">FFmpeg 兼容（转码，CPU 占用高）</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group" id="wrapAudio">
+                        <label class="form-label">{{ T.label_audio_type|default:'音频类型' }}</label>
+                        <select class="form-select" id="f_is_audio">
+                            <option value="0">{{ T.audio_pull_mute|default:'静音' }}</option>
+                            <option value="1">{{ T.audio_pull_original|default:'原始音频' }}</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">绑定线路</label>
+                        <select class="form-select" id="f_line_name">
+                            <option value="本机">本机（默认）</option>
+                            <option value="自动">自动选择</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- 分析与解码 -->
+                <div class="collapse-section">
+                    <div class="collapse-header" onclick="toggleCollapse(this)">
+                        <span>分析与解码</span><span class="collapse-arrow">▶</span>
+                    </div>
+                    <div class="collapse-body">
+                        <div class="form-group">
+                            <label class="form-label">分析子码流（可选，留空时分析主流；不影响录像）</label>
+                            <input type="text" class="form-input" id="f_analysis_stream_url" placeholder="rtsp://...">
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label" style="display:flex;align-items:center;justify-content:space-between;gap:8px">
+                                    <span>分析解码器</span>
+                                    <button type="button" class="btn btn-sm" style="height:24px;padding:0 8px;font-size:11px" onclick="checkDecoderCapabilities()">检测能力</button>
+                                </label>
+                                <select class="form-select" id="f_analysis_decoder">
+                                    <option value="auto">自动（优先 GPU 硬解）</option>
+                                    <option value="opencv">OpenCV（兼容模式）</option>
+                                    <option value="ffmpeg_cpu">FFmpeg CPU</option>
+                                    <option value="ffmpeg_cuda">FFmpeg CUDA（失败转 CPU）</option>
+                                    <option value="ffmpeg_vaapi">FFmpeg VAAPI（失败转 CPU）</option>
+                                </select>
+                                <div style="margin-top:5px;color:#9ca3af;font-size:11px;line-height:1.5" id="decoderCapabilityHint">
+                                    自动模式优先 NVIDIA NVDEC，其次 VAAPI；当前 FFmpeg 不支持时回退 CPU，并在分析状态中记录原因。
+                                </div>
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">分析帧最长边（0 = 原始尺寸）</label>
+                                <input type="number" class="form-input" id="f_analysis_max_side" min="0" max="4096" value="0">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 更多信息 -->
+                <div class="collapse-section">
+                    <div class="collapse-header" onclick="toggleCollapse(this)">
+                        <span>更多信息</span><span class="collapse-arrow">▶</span>
+                    </div>
+                    <div class="collapse-body">
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">{{ T.label_camera_name|default:'摄像头名称' }}</label>
+                                <input type="text" class="form-input" id="f_camera_name" placeholder="{{ T.placeholder_camera_name|default:'请输入摄像头名称' }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">{{ T.label_camera_manufacturer|default:'摄像头厂商' }}</label>
+                                <input type="text" class="form-input" id="f_camera_manufacturer" placeholder="{{ T.placeholder_camera_manufacturer|default:'请输入摄像头厂商' }}">
+                            </div>
+                        </div>
+                        <div class="form-row">
+                            <div class="form-group">
+                                <label class="form-label">{{ T.label_camera_device_id|default:'分组编号（国标设备ID）' }}</label>
+                                <input type="text" class="form-input" id="f_camera_device_id" placeholder="{{ T.placeholder_camera_device_id|default:'默认使用编号' }}">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label">业务分组</label>
+                                <select class="form-select" id="f_camera_group"><option value="">未分组</option></select>
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_remark|default:'备注' }}</label>
+                            <input type="text" class="form-input" id="f_remark" placeholder="{{ T.placeholder_remark|default:'请输入备注信息' }}">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 录像设置 -->
+                <div class="collapse-section">
+                    <div class="collapse-header" onclick="toggleCollapse(this)">
+                        <span>{{ T.section_record_params|default:'录像设置' }}</span><span class="collapse-arrow">▶</span>
+                    </div>
+                    <div class="collapse-body">
+                        <div class="form-group">
+                            <label class="form-label">{{ T.label_enable_record|default:'录像模式' }}</label>
+                            <select class="form-input" id="f_record_enable">
+                                <option value="0">关闭录像</option>
+                                <option value="1">24/7 录像（完整存档，占磁盘）</option>
+                                <option value="2">事件取证（只留最近几分钟，报警自动切片）</option>
+                            </select>
+                            <div style="font-size:11px;color:#9ca3af;margin-top:6px">{{ T.label_record_hint|default:'事件取证只保留环形缓存，报警时无损切出前后录像，磁盘占用约为 24/7 的 1/50' }}</div>
+                        </div>
+                    </div>
+                </div>
+
+            </form>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('streamModal')">{{ T.btn_cancel|default:'取消' }}</button>
+            <button class="btn btn-primary" onclick="submitStreamForm()">{{ T.btn_submit|default:'提交' }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 分组管理弹窗 ========== -->
+<div class="modal-overlay" id="groupModal" onclick="if(event.target===this)closeModal('groupModal')">
+    <div class="modal" style="max-width:760px">
+        <div class="modal-header">
+            <span class="modal-title">摄像头分组管理</span>
+            <button class="modal-close" onclick="closeModal('groupModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="group-editor">
+                <input type="hidden" id="groupEditId">
+                <div class="form-group">
+                    <label class="form-label">分组名称 <span class="required">*</span></label>
+                    <input class="form-input" id="groupName" maxlength="64" placeholder="如：东门、仓库、生产线">
+                </div>
+                <div class="form-group">
+                    <label class="form-label">备注</label>
+                    <input class="form-input" id="groupDescription" maxlength="200" placeholder="可选，说明这个分组负责的区域">
+                </div>
+                <div style="display:flex;gap:6px">
+                    <button class="btn btn-primary" id="groupSaveBtn" onclick="saveGroup()">新增分组</button>
+                    <button class="btn" id="groupCancelEditBtn" style="display:none" onclick="resetGroupEditor()">取消</button>
+                </div>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table group-manager-table">
+                    <thead>
+                        <tr>
+                            <th>分组</th>
+                            <th>备注</th>
+                            <th>摄像头</th>
+                            <th style="text-align:right">操作</th>
+                        </tr>
+                    </thead>
+                    <tbody id="groupBody">
+                        <tr><td colspan="4" style="text-align:center;color:#9ca3af;padding:24px">加载中...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div style="margin-top:10px;font-size:11px;color:#9ca3af;line-height:1.6">
+                分组用于报警通知路由和批量操作。删除分组不会删除摄像头，摄像头会自动回到“未分组”。
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('groupModal')">关闭</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== ONVIF 发现弹窗 ========== -->
+<div class="modal-overlay" id="onvifModal">
+    <div class="modal modal-lg">
+        <div class="modal-header">
+            <span class="modal-title">{{ T.onvif_discover_title|default:'ONVIF 设备发现' }}</span>
+            <button class="modal-close" onclick="closeModal('onvifModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="search-bar" style="margin-bottom:12px">
+                <input type="text" class="form-input" id="onvif_user" placeholder="{{ T.label_username|default:'用户名' }}" style="width:140px" value="admin">
+                <input type="password" class="form-input" id="onvif_pass" placeholder="{{ T.label_password|default:'密码' }}" style="width:140px">
+                <label style="font-size:12px;display:flex;align-items:center;gap:4px">
+                    <input type="checkbox" id="onvif_resolve" checked> {{ T.onvif_resolve_rtsp|default:'解析 RTSP' }}
+                </label>
+                <button class="btn btn-primary" onclick="scanOnvif()" id="btnOnvifScan">{{ T.onvif_scan|default:'开始扫描' }}</button>
+            </div>
+            <div class="table-wrap">
+                <table class="data-table">
+                    <thead>
+                        <tr>
+                            <th>{{ T.th_ip|default:'IP' }}</th>
+                            <th>{{ T.label_name|default:'名称' }}</th>
+                            <th>ONVIF</th>
+                            <th>RTSP</th>
+                            <th>{{ T.col_action|default:'操作' }}</th>
+                        </tr>
+                    </thead>
+                    <tbody id="onvifBody">
+                        <tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:24px">{{ T.onvif_scan_hint|default:'点击「开始扫描」发现局域网 ONVIF 摄像头' }}</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('onvifModal')">{{ T.btn_close|default:'关闭' }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 导入弹窗 ========== -->
+<div class="modal-overlay" id="importModal">
+    <div class="modal">
+        <div class="modal-header">
+            <span class="modal-title">{{ T.modal_import_camera|default:'批量导入摄像头' }}</span>
+            <button class="modal-close" onclick="closeModal('importModal')">&times;</button>
+        </div>
+        <div class="modal-body">
+            <div class="form-group">
+                <label class="form-label">{{ T.label_import_file|default:'导入文件 (xlsx)' }}</label>
+                <div class="file-input-wrap">
+                    <input type="file" id="importFile" accept=".xlsx,.xls" class="file-input-hidden">
+                    <label for="importFile" class="file-input-trigger">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color:var(--c-text-tertiary)"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline></svg>
+                        <span class="file-input-btn-text">{{ T.btn_choose_file|default:'选择文件' }}</span>
+                    </label>
+                    <span class="file-input-name" id="importFileName">{{ T.placeholder_no_file|default:'未选择文件' }}</span>
+                </div>
+            </div>
+            <div class="form-group">
+                <label class="form-label">{{ T.label_import_remark|default:'导入备注' }}</label>
+                <input type="text" class="form-input" id="importRemark" placeholder="{{ T.placeholder_import_remark|default:'可选备注' }}">
+            </div>
+            <div style="font-size:13px;color:var(--c-text-tertiary);margin-top:12px">
+                <a href="/static/resource/streamTemplate.xlsx" style="color:var(--c-primary)">{{ T.btn_download_template|default:'↓ 下载导入模板' }}</a>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn" onclick="closeModal('importModal')">{{ T.btn_cancel|default:'取消' }}</button>
+            <button class="btn btn-primary" onclick="submitImport()">{{ T.btn_submit|default:'提交' }}</button>
+        </div>
+    </div>
+</div>
+
+<!-- ========== 广铁接入弹窗 ========== -->
+<div class="modal-overlay" id="gtModal" onclick="if(event.target===this)closeModal('gtModal')">
+    <div class="modal gt-modal">
+        <div class="modal-header">
+            <span class="modal-title">广铁接入</span>
+            <button class="modal-close" onclick="closeModal('gtModal')">&times;</button>
+        </div>
+        <div class="modal-body gt-body">
+            <div class="gt-left">
+                <div class="gt-left-head">区域分类</div>
+                <div class="gt-region-tree" id="gtRegions"></div>
+            </div>
+            <div class="gt-right">
+                <div class="gt-toolbar">
+                    <input type="text" id="gtSearch" placeholder="搜索摄像头名称" oninput="filterGtCameras()">
+                    <label><input type="checkbox" id="gtSelectAll" onchange="toggleSelectAll(this)"> 全选</label>
+                    <span id="gtCount" style="font-size:12px;color:#9ca3af"></span>
+                </div>
+                <div class="gt-camera-list" id="gtCameras"></div>
+            </div>
+        </div>
+        <div class="modal-footer">
+            <span class="gt-selected" id="gtSelected">已选 0 个</span>
+            <button class="btn" onclick="closeModal('gtModal')">{{ T.btn_cancel|default:'取消' }}</button>
+            <button class="btn btn-primary" onclick="submitGtAdd()">{{ T.btn_submit|default:'添加选中' }}</button>
+        </div>
+    </div>
+</div>
+
+<div class="rt-drawer" id="runtimeDrawer">
+    <div class="rt-drawer-mask" onclick="closeRuntimeDrawer()"></div>
+    <aside class="rt-panel" role="dialog" aria-modal="true">
+        <div class="rt-panel-head">
+            <h3 id="rtTitle">运行状态</h3>
+            <button class="rt-close" type="button" onclick="closeRuntimeDrawer()">&times;</button>
+        </div>
+        <div class="rt-panel-body" id="rtBody">
+            <div style="color:#9ca3af;font-size:13px">加载中…</div>
+        </div>
+    </aside>
+</div>
+
+</div><!-- /.stream-page -->
+
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'lib/js/stream-tree.js' %}?v=20261125-stream22"></script>
+<script src="{% static 'lib/js/stream-ai-modal.js' %}?v=20261125-stream22"></script>
+<script src="{% static 'lib/js/stream-player-modal.js' %}?v=20261125-stream22"></script>
+<script>
+var currentPage = 1;
+var editMode = 'add'; // add or edit
+var g_cameraGroups = [];
+var g_editGroupId = 0;
+var g_gtRegions = [];
+var g_gtCameras = [];
+var g_gtCurrentRegion = '';
+var g_gtSelected = {};
+var g_gtExpanded = {};
+
+function openGtModal() {
+    g_gtCurrentRegion = '';
+    g_gtSelected = {};
+    g_gtExpanded = {};
+    g_gtCameras = [];
+    openModal('gtModal');
+    renderGtRegions();
+    renderGtCameras();
+    if (!g_gtRegions.length) loadGtRegions();
+}
+
+function loadGtRegions() {
+    Api.get('/stream/openGtRegions').then(function(res) {
+        if (res.code === 1000) {
+            g_gtRegions = res.data || [];
+            renderGtRegions();
+        } else {
+            showToast(res.msg, 'error');
+        }
+    });
+}
+
+function loadGtCameras(regionCode) {
+    if (!regionCode) {
+        g_gtCameras = [];
+        renderGtCameras();
+        return;
+    }
+    var box = document.getElementById('gtCameras');
+    if (box) box.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af">正在加载摄像头...</div>';
+    Api.get('/stream/openGtCameras', { region_index_code: regionCode }).then(function(res) {
+        if (res.code === 1000) {
+            g_gtCameras = res.data && res.data.list || [];
+            renderGtCameras();
+        } else {
+            showToast(res.msg, 'error');
+        }
+    });
+}
+
+function renderGtRegions() {
+    var box = document.getElementById('gtRegions');
+    if (!box) return;
+    var html = '<div class="gt-region-item' + (g_gtCurrentRegion === '' ? ' active' : '') + '">'
+        + '<span class="gt-arrow"></span>'
+        + '<span class="gt-region-name" onclick="selectGtRegion(\'\')">全部区域</span>'
+        + '</div>';
+    g_gtRegions.forEach(function(node) {
+        html += renderGtRegionNode(node);
+    });
+    box.innerHTML = html;
+}
+
+function renderGtRegionNode(node) {
+    var hasChild = node.children && node.children.length;
+    var code = node.index_code || '';
+    var expanded = !!g_gtExpanded[code];
+    var html = '<div class="gt-region-item' + (g_gtCurrentRegion === code ? ' active' : '') + '">';
+    html += '<span class="gt-arrow' + (hasChild ? ' clickable' : '') + '"'
+        + (hasChild ? (' onclick="toggleGtRegion(\'' + code + '\')"') : '') + '>'
+        + (hasChild ? (expanded ? '▾' : '▸') : '') + '</span>';
+    html += '<span class="gt-region-name" onclick="selectGtRegion(\'' + code + '\')">'
+        + escapeHtml(node.name || code) + '</span>';
+    html += '</div>';
+    if (hasChild) {
+        html += '<div class="gt-region-children" style="display:' + (expanded ? 'block' : 'none') + '">';
+        node.children.forEach(function(child) { html += renderGtRegionNode(child); });
+        html += '</div>';
+    }
+    return html;
+}
+
+function toggleGtRegion(code) {
+    g_gtExpanded[code] = !g_gtExpanded[code];
+    renderGtRegions();
+}
+
+function selectGtRegion(code) {
+    g_gtCurrentRegion = code || '';
+    g_gtSelected = {};
+    var search = document.getElementById('gtSearch');
+    if (search) search.value = '';
+    renderGtRegions();
+    if (g_gtCurrentRegion) {
+        loadGtCameras(g_gtCurrentRegion);
+    } else {
+        g_gtCameras = [];
+        renderGtCameras();
+    }
+}
+
+function gtVisibleCameras() {
+    var kw = (document.getElementById('gtSearch').value || '').trim().toLowerCase();
+    return g_gtCameras.filter(function(c) {
+        if (kw && (c.name || '').toLowerCase().indexOf(kw) < 0) return false;
+        return true;
+    });
+}
+
+function renderGtCameras() {
+    var box = document.getElementById('gtCameras');
+    if (!box) return;
+    var list = gtVisibleCameras();
+    var total = list.length;
+    var capped = list.slice(0, 500);
+    var html = '';
+    if (!g_gtCurrentRegion) {
+        box.innerHTML = '<div style="padding:20px;text-align:center;color:#9ca3af">请选择左侧区域分类查看摄像头</div>';
+        document.getElementById('gtCount').textContent = '共 0 个';
+        updateGtSelectedCount();
+        return;
+    }
+    capped.forEach(function(c) {
+        var code = c.index_code || '';
+        var checked = !!g_gtSelected[code] ? ' checked' : '';
+        html += '<div class="gt-camera-item">'
+            + '<input type="checkbox" data-code="' + escapeHtml(code) + '"' + checked + ' onchange="onGtCameraToggle(this)">'
+            + '<span class="gt-cam-name">' + escapeHtml(c.name || code) + '</span>'
+            + '<span class="gt-cam-sub">' + escapeHtml(c.install_location || '') + '</span>'
+            + '</div>';
+    });
+    box.innerHTML = html || '<div style="padding:20px;text-align:center;color:#9ca3af">加载中或暂无摄像头</div>';
+    document.getElementById('gtCount').textContent = '共 ' + total + ' 个' + (total > 500 ? '，仅显示前500个，请选择区域或搜索' : '');
+    updateGtSelectedCount();
+}
+
+function filterGtCameras() {
+    renderGtCameras();
+}
+
+function toggleSelectAll(el) {
+    gtVisibleCameras().forEach(function(c) {
+        if (c.index_code) g_gtSelected[c.index_code] = el.checked;
+    });
+    renderGtCameras();
+    document.getElementById('gtSelectAll').checked = el.checked;
+}
+
+function onGtCameraToggle(el) {
+    var code = el.getAttribute('data-code');
+    if (el.checked) g_gtSelected[code] = true; else delete g_gtSelected[code];
+    updateGtSelectedCount();
+}
+
+function updateGtSelectedCount() {
+    var n = Object.keys(g_gtSelected).length;
+    document.getElementById('gtSelected').textContent = '已选 ' + n + ' 个';
+}
+
+function submitGtAdd() {
+    var items = [];
+    g_gtCameras.forEach(function(c) {
+        if (g_gtSelected[c.index_code]) {
+            items.push({ index_code: c.index_code, name: c.name, region_name: gtRegionName(c.region_index_code) });
+        }
+    });
+    if (!items.length) { showToast('请先勾选摄像头', 'warning'); return; }
+    var btn = event && event.target;
+    if (btn) btn.disabled = true;
+    Api.post('/stream/openGtAdd', { cameras: items }).then(function(res) {
+        if (res.code === 1000) {
+            var d = res.data || {};
+            showToast('添加成功 ' + (d.added || []).length + ' 个，失败 ' + (d.failed || []).length + ' 个', d.failed && d.failed.length ? 'warning' : 'success');
+            closeModal('gtModal');
+            loadList(1);
+        } else {
+            showToast(res.msg, 'error');
+        }
+    }).catch(function(e) {
+        showToast(e && e.message || '网络错误', 'error');
+    }).finally(function() {
+        if (btn) btn.disabled = false;
+    });
+}
+
+function gtRegionName(regionCode) {
+    function find(nodes) {
+        for (var i = 0; i < nodes.length; i++) {
+            var n = nodes[i];
+            if (n.index_code === regionCode) return n.name;
+            var r = find(n.children || []);
+            if (r) return r;
+        }
+        return '';
+    }
+    return find(g_gtRegions) || '';
+}
+
+// 加载列表
+function runtimeSeverity(rt) {
+    var state = (rt && rt.state) || '';
+    if (state === 'ok') return 'ok';
+    if (state === 'degraded' || state === 'limited' || state === 'idle' || state === 'stopped') return 'warn';
+    if (state === 'stalled' || state === 'offline') return 'bad';
+    return 'off';
+}
+
+function runtimeCell(d) {
+    var rt = (d && d.runtime) || {};
+    var online = d.forward_state == 1 || rt.online;
+    var zones = rt.zones || {};
+    var zoneCount = Number(rt.zone_count || 0);
+    var decodeOn = Number(rt.decode_fps || 0) > 0;
+    var inferOn = Number(rt.analysis_fps || 0) > 0 || Number(zones.ok || 0) > 0;
+    var zoneOk = zoneCount > 0 && Number(zones.bad || 0) === 0;
+    var colors = [
+        online ? 'on' : 'bad',
+        decodeOn ? 'on' : (online ? 'warn' : 'off'),
+        inferOn ? 'on' : (online && zoneCount > 0 ? 'warn' : 'off'),
+        zoneCount === 0 ? 'off' : (zoneOk ? 'on' : 'warn')
+    ];
+    var dots = colors.map(function (c) { return '<span class="rt-dot ' + c + '"></span>'; }).join('');
+    var sev = runtimeSeverity(rt);
+    var label = rt.state_label || (online ? '已接入' : '离线');
+    var extra = '';
+    if (sev === 'ok' && Number(rt.analysis_fps || 0) > 0) {
+        extra = ' ' + Number(rt.analysis_fps).toFixed(1) + 'fps';
+    }
+    var counts = d.counts || {};
+    var countTxt = Number(counts.in || 0) > 0 ? ' · 进' + counts.in : '';
+    return '<span class="rt-cell" data-sid="' + d.id + '" onclick="openRuntimeDrawer(' + d.id + ')"'
+        + ' title="' + escapeHtml(rt.reason || '') + '">'
+        + '<span class="rt-dots">' + dots + '</span>'
+        + '<span class="rt-text ' + sev + '">' + escapeHtml(label) + extra + countTxt + '</span></span>';
+}
+
+var g_runtimeTimer = null;
+var g_runtimeMap = {};
+
+function startRuntimePolling() {
+    stopRuntimePolling();
+    g_runtimeTimer = setInterval(refreshRuntimeCells, 5000);
+    refreshRuntimeCells();
+}
+
+function stopRuntimePolling() {
+    if (g_runtimeTimer) {
+        clearInterval(g_runtimeTimer);
+        g_runtimeTimer = null;
+    }
+}
+
+function refreshRuntimeCells() {
+    if (document.hidden) return;
+    Api.get('/stream/openRuntimeStatus').then(function (res) {
+        if (!res || res.code !== 1000 || !res.data) return;
+        var map = {};
+        res.data.forEach(function (rt) { map[rt.stream_id] = rt; });
+        g_runtimeMap = map;
+        document.querySelectorAll('.rt-cell[data-sid]').forEach(function (el) {
+            var sid = parseInt(el.getAttribute('data-sid'), 10);
+            var rt = map[sid];
+            if (!rt) return;
+            var wrapper = document.createElement('span');
+            wrapper.innerHTML = runtimeCell({
+                id: sid, forward_state: rt.online ? 1 : 0, runtime: rt, counts: rt.counts || {}
+            });
+            var next = wrapper.firstChild;
+            if (next) el.replaceWith(next);
+        });
+    }).catch(function () {});
+}
+
+function closeRuntimeDrawer() {
+    document.getElementById('runtimeDrawer').classList.remove('show');
+}
+
+function openRuntimeDrawer(streamId) {
+    document.getElementById('runtimeDrawer').classList.add('show');
+    document.getElementById('rtTitle').textContent = '运行状态 #' + streamId;
+    document.getElementById('rtBody').innerHTML = '<div style="color:#9ca3af;font-size:13px">加载中…</div>';
+    loadRuntimeDetail(streamId);
+}
+
+function rtStage(title, value, sub, sev) {
+    return '<div class="rt-stage"><div class="rt-stage-title">' + title + '</div>'
+        + '<div class="rt-stage-value rt-text ' + (sev || '') + '">' + value + '</div>'
+        + '<div class="rt-stage-sub">' + (sub || '') + '</div></div>';
+}
+
+function loadRuntimeDetail(streamId) {
+    Api.get('/stream/openRuntimeStatus', { stream_id: streamId }).then(function (res) {
+        if (!res || res.code !== 1000 || !res.data) {
+            document.getElementById('rtBody').innerHTML = '<div style="color:#b91c1c;font-size:13px">'
+                + escapeHtml((res && res.msg) || '读取失败') + '</div>';
+            return;
+        }
+        renderRuntimeDetail(res.data);
+    }).catch(function () {
+        document.getElementById('rtBody').innerHTML = '<div style="color:#b91c1c;font-size:13px">读取失败</div>';
+    });
+}
+
+function renderRuntimeDetail(rt) {
+    var sev = runtimeSeverity(rt);
+    var zones = rt.inference_zones || {};
+    var handoff = rt.alarm_handoff || {};
+    var counts = rt.counts || {};
+    var stab = rt.stability || {};
+    document.getElementById('rtTitle').textContent = rt.name || ('#' + rt.stream_id);
+    var html = '';
+    html += '<div class="rt-summary"><span class="rt-badge ' + sev + '">' + escapeHtml(rt.state_label || rt.state)
+        + '</span><span style="font-size:12.5px;color:#4b5563;flex:1">' + escapeHtml(rt.reason || '')
+        + '</span></div>';
+    html += '<div class="rt-chain">';
+    html += rtStage('接入', rt.online ? '在线' : '离线',
+        rt.online ? ('源画面 ' + ((rt.source_size || []).join('×') || '—')) : '检查取流地址/网络', rt.online ? 'ok' : 'bad');
+    var decoder = rt.decoder || '—';
+    if (rt.decoder_fallback) decoder += ' (回退)';
+    html += rtStage('解码', Number(rt.decode_fps || 0).toFixed(1) + ' fps',
+        decoder + ' · 无帧 ' + Number(rt.stalled_sec || 0).toFixed(0) + 's',
+        Number(rt.decode_fps || 0) > 0 ? 'ok' : 'warn');
+    html += rtStage('推理', Number(rt.analysis_fps || 0).toFixed(1) + ' fps',
+        (rt.zones && rt.zones.ok ? rt.zones.ok : 0) + ' 正常 / ' + (rt.zones && rt.zones.bad ? rt.zones.bad : 0) + ' 异常',
+        (rt.zones && rt.zones.bad) ? 'warn' : (Number(rt.analysis_fps || 0) > 0 ? 'ok' : 'warn'));
+    html += rtStage('产出', '进 ' + (counts.in || 0) + ' / 出 ' + (counts.out || 0),
+        '报警入队 ' + (handoff.accepted || 0) + ' · 拒绝 ' + (handoff.rejected || 0), 'ok');
+    html += '</div>';
+
+    html += '<div class="rt-section"><div class="rt-section-title">布控明细（' + (rt.zone_count || 0) + '）</div>';
+    var zoneIds = Object.keys(zones);
+    if (!zoneIds.length) {
+        html += '<div style="font-size:12px;color:#9ca3af">该路还没有运行中的布控</div>';
+    } else {
+        zoneIds.forEach(function (zid) {
+            var z = zones[zid] || {};
+            var zs = z.status || 'unknown';
+            var cls = (zs === 'ok' || zs === 'idle') ? 'ok' : 'bad';
+            html += '<div class="rt-zone"><span class="rt-zone-name">布控 #' + zid + '</span>'
+                + '<span class="rt-zone-state ' + cls + '">' + escapeHtml(zs) + '</span>'
+                + '<span style="color:#9ca3af">' + (z.target_fps ? Number(z.target_fps).toFixed(1) + ' fps' : '')
+                + '</span></div>';
+        });
+    }
+    html += '</div>';
+
+    html += '<div class="rt-section"><div class="rt-section-title">最近 24 小时</div>'
+        + '<div style="font-size:12.5px;color:#4b5563;line-height:1.8">'
+        + '采样 ' + (stab.samples || 0) + ' 次 · 掉线 ' + (stab.dropouts || 0) + ' 次<br>'
+        + '最长中断 ' + (stab.longest_stall_sec || 0) + ' 秒 · 平均 ' + (stab.avg_fps || 0) + ' fps</div></div>';
+
+    html += '<div class="rt-section"><div class="rt-section-title">自检</div>'
+        + '<div id="rtSelfTest" style="font-size:12px;color:#9ca3af">拉 1 帧 → 解码 → 跑一次推理</div></div>';
+
+    html += '<div class="rt-actions">'
+        + '<button class="btn btn-primary" id="rtSelfTestBtn" onclick="runStreamSelfTest(' + rt.stream_id + ',this)">立即自检</button>'
+        + '<button class="btn" onclick="restartStreamAnalysis(' + rt.stream_id + ',this)">重启分析</button>'
+        + '<a class="btn" href="/control/index?stream_id=' + rt.stream_id + '">去布控</a>'
+        + '<button class="btn" onclick="loadRuntimeDetail(' + rt.stream_id + ')">刷新</button>'
+        + '</div>';
+    document.getElementById('rtBody').innerHTML = html;
+}
+
+function runStreamSelfTest(streamId, btn) {
+    btn.disabled = true;
+    var old = btn.textContent;
+    btn.textContent = '自检中…';
+    document.getElementById('rtSelfTest').innerHTML = '<span style="color:#9ca3af">正在拉流、解码、推理…</span>';
+    Api.post('/stream/openSelfTest', { stream_id: streamId, with_inference: 1 }).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = old;
+        var data = (res && res.data) || {};
+        var steps = data.steps || [];
+        var html = '';
+        steps.forEach(function (s) {
+            html += '<div class="rt-step"><span class="' + (s.ok ? 'rt-step-ok' : 'rt-step-bad') + '">'
+                + (s.ok ? '✓' : '✗') + ' ' + escapeHtml(s.name) + '</span>'
+                + '<span style="color:#6b7280">' + escapeHtml(s.detail || '') + '</span>'
+                + '<span class="rt-step-ms">' + (s.ms || 0) + 'ms</span></div>';
+        });
+        if (data.detections && data.detections.length) {
+            html += '<div style="margin-top:6px;color:#374151">检出：'
+                + data.detections.map(function (d) {
+                    return escapeHtml(d.label) + ' ' + d.score;
+                }).join('、') + '</div>';
+        }
+        if (!steps.length) html += '<span style="color:#b91c1c">' + escapeHtml((res && res.msg) || '自检失败') + '</span>';
+        document.getElementById('rtSelfTest').innerHTML = html;
+    }).catch(function () {
+        btn.disabled = false;
+        btn.textContent = old;
+        document.getElementById('rtSelfTest').innerHTML = '<span style="color:#b91c1c">自检请求失败</span>';
+    });
+}
+
+function restartStreamAnalysis(streamId, btn) {
+    btn.disabled = true;
+    btn.textContent = '重启中…';
+    Api.post('/analysis/openStop', { stream_id: streamId }).then(function () {
+        return Api.post('/analysis/openStart', { stream_id: streamId });
+    }).then(function (res) {
+        btn.disabled = false;
+        btn.textContent = '重启分析';
+        showToast((res && res.msg) || '已重启', res && res.code === 1000 ? 'success' : 'error');
+        setTimeout(function () { loadRuntimeDetail(streamId); }, 1500);
+    }).catch(function () {
+        btn.disabled = false;
+        btn.textContent = '重启分析';
+        showToast('重启失败', 'error');
+    });
+}
+
+function loadList(page) {
+    if (page) currentPage = page;
+    var container = document.getElementById('groupContainer');
+    var searchLoading = document.getElementById('searchLoading');
+    if (searchLoading) searchLoading.style.display = 'inline-block';
+    container.innerHTML = '<div class="sg-empty">' + _t('loading', '加载中...') + '</div>';
+
+    var params = {
+        p: currentPage,
+        ps: 10,
+        search_text: document.getElementById('searchText').value.trim(),
+        search_status: document.getElementById('searchStatus').value,
+        camera_group_id: document.getElementById('searchGroup').value
+    };
+
+    Api.get('/stream/openIndex', params).then(function(res) {
+        if (searchLoading) searchLoading.style.display = 'none';
+        if (res.code === 1000) {
+            renderTable(res.data || []);
+            renderPagination(document.getElementById('pagination'), res.pageData, loadList);
+            if (res.extra && res.extra.cameraGroups) {
+                g_cameraGroups = res.extra.cameraGroups;
+                renderGroupSelects();
+            }
+        } else {
+            showGroupEmpty(res.msg);
+        }
+    }).catch(function() {
+        if (searchLoading) searchLoading.style.display = 'none';
+        showGroupEmpty(_t('load_failed', '加载失败'));
+    });
+}
+
+function showGroupEmpty(msg) {
+    var container = document.getElementById('groupContainer');
+    container.innerHTML = '<div class="sg-empty">' + (msg || _t('no_data', '暂无数据')) + '</div>';
+}
+
+function toggleGroup(btn) {
+    var head = btn.closest('.sg-head');
+    var body = head.nextElementSibling;
+    body.classList.toggle('open');
+    btn.classList.toggle('open');
+}
+
+function renderTable(data) {
+    var container = document.getElementById('groupContainer');
+    if (!data || data.length === 0) {
+        showGroupEmpty();
+        return;
+    }
+
+    // 构建流数据映射
+    window.streamMap = {};
+    data.forEach(function(group) {
+        var streams = Array.isArray(group) ? group : [group];
+        streams.forEach(function(s) { if (s.code) window.streamMap[s.code] = s; });
+    });
+
+    var html = '';
+    data.forEach(function(group) {
+        var streams = Array.isArray(group) ? group : [group];
+        var groupLabel = streams[0].camera_group_name
+            || streams[0].camera_device_id
+            || streams[0].code || '--';
+        var count = streams.length;
+
+        html += '<div class="sg-group">';
+        html += '<div class="sg-head">';
+        html += '<div class="sg-device">' + escapeHtml(groupLabel) + '</div>';
+        html += '<span class="sg-count">' + count + '</span>';
+        html += '<button class="sg-toggle open" onclick="toggleGroup(this)">';
+        html += '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 12 15 18 9"/></svg>';
+        html += '</button>';
+        html += '</div>';
+        html += '<div class="sg-body open">';
+        html += '<div class="table-wrap"><table class="data-table">';
+        html += '<thead><tr>';
+        html += '<th>' + _t('th_id', 'ID') + '</th>';
+        html += '<th>' + _t('label_code', '编号') + '</th>';
+        html += '<th>' + _t('label_protocol', '接入协议') + '</th>';
+        html += '<th>' + _t('label_name', '名称') + '</th>';
+        html += '<th>' + _t('th_ip', 'IP') + '</th>';
+        html += '<th>' + _t('th_status', '状态') + '</th>';
+        html += '<th>' + _t('th_update_time', '更新时间') + '</th>';
+        html += '<th>' + _t('th_action', '操作') + '</th>';
+        html += '</tr></thead><tbody>';
+        streams.forEach(function(d) { html += renderRow(d); });
+        html += '</tbody></table></div></div></div>';
+    });
+    container.innerHTML = html;
+    container.querySelectorAll('.js-play').forEach(function (button) {
+        button.addEventListener('click', function () {
+            openPlayerModal(button.getAttribute('data-app'), button.getAttribute('data-name'),
+                button.getAttribute('data-title'));
+        });
+    });
+}
+
+function renderRow(d) {
+    var id = d.id || '--';
+    var code = escapeHtml(d.code || '');
+    var nickname = escapeHtml(d.nickname || '');
+    var groupName = escapeHtml(d.camera_group_name || '');
+    var protocol = getPullStreamTypeName(d.pull_stream_type);
+    var ip = escapeHtml(d.pull_stream_ip || '--');
+
+    var recordTitle;
+    var recordCls = 'act-btn';
+    if (d.record_enable == 2) {
+        recordTitle = d.is_recording == 1
+            ? _t('title_record_event_on', '事件取证中 · 仅保留最近一段缓存')
+            : _t('title_record_event_idle', '事件取证已启用 · 等待转发');
+        recordCls += d.is_recording == 1 ? ' act-rec-on' : ' act-rec-idle';
+    } else if (d.record_enable == 1 && d.is_recording == 1) {
+        recordTitle = _t('title_record_recording', '录制中 · 查看录像');
+        recordCls += ' act-rec-on';
+    } else if (d.record_enable == 1) {
+        recordTitle = _t('title_record_enabled_idle', '已启用录像 · 等待转发或查看历史');
+        recordCls += ' act-rec-idle';
+    } else {
+        recordTitle = _t('title_record_disabled_history', '录像已关闭 · 查看历史录像');
+    }
+    var recordBtn = '<a href="/record/index?stream_id=' + encodeURIComponent(d.id) + '" class="' + recordCls + '" title="' + recordTitle + '">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/>'
+        + '<circle cx="12" cy="12" r="3" fill="currentColor" stroke="none"/></svg></a>';
+
+    var runtimeHtml = runtimeCell(d);
+    var updateTime = d.last_update_time || '--';
+
+    var playBtn = d.forward_state == 1
+        ? '<button type="button" class="act-btn act-on js-play" data-app="' + escapeHtml(d.app || '') + '" data-name="' + escapeHtml(d.name || '') + '" data-title="' + nickname + '" title="' + _t('title_play', '播放') + '"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21"/></svg></button>'
+        : '<button class="act-btn" disabled title="' + _t('title_play', '播放') + '"><svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><polygon points="5 3 19 12 5 21"/></svg></button>';
+    var previewBtn = '<button type="button" class="act-btn act-on" onclick="openAiPreview(' + Number(d.id) + ')" title="AI 实时预览"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M8 12h2l1.5-3 2 6 1.5-3h2"/></svg></button>';
+
+    var moreMenu = '<div class="row-more-wrap">'
+        + '<button type="button" class="act-btn row-more" onclick="toggleRowMenu(this)" title="更多操作">'
+        + '<svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>'
+        + '<div class="row-menu">'
+        + (d.forward_state == 1
+            ? '<button type="button" class="row-menu-item" onclick="delStreamProxy(\'' + code + '\')">停止转发</button>'
+            : '<button type="button" class="row-menu-item" onclick="addStreamProxy(\'' + code + '\')">开启转发</button>')
+        + '<button type="button" class="row-menu-item" onclick="openEditModal(\'' + code + '\')">编辑</button>'
+        + '<button type="button" class="row-menu-item" onclick="checkMediaStatus(' + Number(d.id) + ',this)">检查媒体状态</button>'
+        + '<div class="row-menu-sep"></div>'
+        + '<button type="button" class="row-menu-item danger" onclick="deleteStream(\'' + code + '\')">删除</button>'
+        + '</div></div>';
+
+    return '<tr>' +
+        '<td>' + id + '</td>' +
+        '<td class="mono" style="font-size:12px">' + code + '</td>' +
+        '<td><span class="badge badge-neutral">' + protocol + '</span></td>' +
+        '<td title="' + nickname + '">' + nickname + (groupName ? '<span class="tag-group">' + groupName + '</span>' : '') + '</td>' +
+        '<td>' + ip + '</td>' +
+        '<td>' + runtimeHtml + '</td>' +
+        '<td style="font-size:12px;color:var(--c-text-tertiary)">' + updateTime + '</td>' +
+        '<td><div class="act-bar">' + previewBtn + playBtn + recordBtn + moreMenu + '</div></td>' +
+        '</tr>';
+}
+
+function closeRowMenus() {
+    document.querySelectorAll('.row-menu.show').forEach(function (menu) { menu.classList.remove('show'); });
+}
+
+function toggleRowMenu(button) {
+    var menu = button.parentNode.querySelector('.row-menu');
+    if (!menu) return;
+    var opened = menu.classList.contains('show');
+    closeRowMenus();
+    if (opened) return;
+    var rect = button.getBoundingClientRect();
+    menu.style.position = 'fixed';
+    menu.style.top = Math.round(rect.bottom + 4) + 'px';
+    menu.style.left = Math.round(Math.max(8, rect.right - 168)) + 'px';
+    menu.classList.add('show');
+    menu.onclick = function (event) {
+        if (event.target.closest('.row-menu-item')) setTimeout(closeRowMenus, 0);
+    };
+    setTimeout(function () {
+        document.addEventListener('click', function handler(event) {
+            if (event.target.closest && event.target.closest('.row-more-wrap')) return;
+            closeRowMenus();
+            document.removeEventListener('click', handler);
+        });
+    }, 0);
+}
+
+function checkMediaStatus(id, button) {
+    button.disabled = true;
+    Api.get('/stream/openMediaStatus?id='+id).then(function(res) {
+        if (!res || res.code !== 1000) {
+            showToast((res && res.msg) || '检查失败', 'error');
+            return;
+        }
+        var media = res.data;
+        var message = media.media_ready
+            ? '主流就绪：'+(media.codec||'').toUpperCase()+' '+media.width+' × '+media.height+(media.fps?' · '+media.fps+' FPS':'')
+            : '已保存，但 ZLMediaKit 尚无就绪的视频轨道';
+        if (media.has_analysis_substream) message += '；分析子流状态请在布控页查看';
+        showToast(message, media.media_ready ? 'success' : 'warning');
+    }).catch(function() { showToast('检查失败', 'error'); }).finally(function() { button.disabled = false; });
+}
+
+function resetSearch() {
+    document.getElementById('searchText').value = '';
+    document.getElementById('searchStatus').value = '-1';
+    document.getElementById('searchGroup').value = '-1';
+    try { localStorage.removeItem(StreamTree.storageKey); } catch (e) {}
+    if (window.StreamTree) StreamTree.setActive(-1);
+    loadList(1);
+}
+
+// ========== 左侧分类树 ==========
+function initStreamTree(selected) {
+    if (!window.StreamTree) return;
+    StreamTree.init({
+        mount: 'streamTree',
+        selected: selected != null ? selected : StreamTree.current(),
+        onManage: openGroupManager,
+        onSelect: function(group) {
+            var select = document.getElementById('searchGroup');
+            if (select) select.value = String(group);
+            loadList(1);
+        }
+    });
+}
+
+// ========== 摄像头分组 ==========
+function renderGroupSelects() {
+    var search = document.getElementById('searchGroup');
+    var form = document.getElementById('f_camera_group');
+    var searchValue = search ? search.value : '-1';
+    var formValue = form ? form.value : '';
+
+    if (search) {
+        search.innerHTML = '<option value="-1">全部分组</option><option value="0">未分组</option>';
+        g_cameraGroups.forEach(function(group) {
+            var option = document.createElement('option');
+            option.value = String(group.id);
+            option.textContent = group.name;
+            search.appendChild(option);
+        });
+        search.value = searchValue || '-1';
+        if (search.value !== searchValue) search.value = '-1';
+    }
+    if (form) {
+        form.innerHTML = '<option value="">未分组</option>';
+        g_cameraGroups.forEach(function(group) {
+            var option = document.createElement('option');
+            option.value = String(group.id);
+            option.textContent = group.name;
+            form.appendChild(option);
+        });
+        form.value = formValue || '';
+    }
+}
+
+function loadGroups() {
+    return Api.get('/stream/openCameraGroups').then(function(res) {
+        if (res && res.code === 1000) {
+            g_cameraGroups = res.data || [];
+            renderGroupSelects();
+        }
+    });
+}
+
+function openGroupManager() {
+    resetGroupEditor();
+    openModal('groupModal');
+    loadGroups().then(renderGroupRows);
+}
+
+function renderGroupRows() {
+    var body = document.getElementById('groupBody');
+    if (!g_cameraGroups.length) {
+        body.innerHTML = '<tr><td colspan="4" style="text-align:center;color:#9ca3af;padding:24px">还没有分组，请先在上方新增。</td></tr>';
+        return;
+    }
+    body.innerHTML = g_cameraGroups.map(function(group) {
+        return '<tr>'
+            + '<td><div class="group-name">' + escapeHtml(group.name) + '</div></td>'
+            + '<td><div class="group-desc">' + (escapeHtml(group.description || '') || '<span style="color:#9ca3af">--</span>') + '</div></td>'
+            + '<td><span class="group-count">' + Number(group.stream_count || 0) + '</span></td>'
+            + '<td><div class="group-actions">'
+            + '<button class="group-action" onclick="editGroup(' + Number(group.id) + ')">编辑</button>'
+            + '<select class="group-run-select" id="groupRun_' + Number(group.id) + '">'
+            + '<option value="start_forward">开启转发</option>'
+            + '<option value="stop_forward">停止转发</option>'
+            + '<option value="start_analysis">启动布控</option>'
+            + '<option value="stop_analysis">停止布控</option>'
+            + '<option value="enable_record">开启录像</option>'
+            + '<option value="enable_event_record">开启事件取证（省磁盘）</option>'
+            + '<option value="disable_record">关闭录像</option>'
+            + '<option value="set_decoder_auto">切换为自动硬解</option>'
+            + '<option value="set_decoder_cuda"' + ((g_decoderCaps && g_decoderCaps.cuda === true) ? '' : ' disabled') + '>强制 CUDA 硬解</option>'
+            + '</select>'
+            + '<button class="group-action" onclick="runGroupAction(' + Number(group.id) + ')">执行</button>'
+            + '<button class="group-action danger" onclick="deleteGroup(' + Number(group.id) + ')">删除</button>'
+            + '</div></td></tr>';
+    }).join('');
+}
+
+function resetGroupEditor() {
+    g_editGroupId = 0;
+    document.getElementById('groupEditId').value = '';
+    document.getElementById('groupName').value = '';
+    document.getElementById('groupDescription').value = '';
+    document.getElementById('groupSaveBtn').textContent = '新增分组';
+    document.getElementById('groupCancelEditBtn').style.display = 'none';
+}
+
+function editGroup(id) {
+    var group = g_cameraGroups.find(function(item) { return Number(item.id) === Number(id); });
+    if (!group) return;
+    g_editGroupId = Number(group.id);
+    document.getElementById('groupEditId').value = group.id;
+    document.getElementById('groupName').value = group.name || '';
+    document.getElementById('groupDescription').value = group.description || '';
+    document.getElementById('groupSaveBtn').textContent = '保存修改';
+    document.getElementById('groupCancelEditBtn').style.display = '';
+    document.getElementById('groupName').focus();
+}
+
+function saveGroup() {
+    var name = document.getElementById('groupName').value.trim();
+    if (!name) { showToast('请输入分组名称', 'warning'); return; }
+    var button = document.getElementById('groupSaveBtn');
+    button.disabled = true;
+    Api.post('/stream/openCameraGroups', {
+        action: 'save',
+        id: g_editGroupId || 0,
+        name: name,
+        description: document.getElementById('groupDescription').value.trim()
+    }).then(function(res) {
+        button.disabled = false;
+        showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+        if (res.code === 1000) {
+            resetGroupEditor();
+            loadGroups().then(renderGroupRows);
+            initStreamTree();
+            loadList();
+        }
+    }).catch(function() {
+        button.disabled = false;
+        showToast('分组保存失败', 'error');
+    });
+}
+
+function deleteGroup(id) {
+    var group = g_cameraGroups.find(function(item) { return Number(item.id) === Number(id); });
+    var message = '确认删除分组「' + (group ? group.name : '') + '」？摄像头会移到未分组，不会删除摄像头。';
+    confirmDialog(message, function() {
+        Api.post('/stream/openCameraGroups', { action: 'delete', id: id }).then(function(res) {
+            showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+            if (res.code === 1000) {
+                if (Number(document.getElementById('groupEditId').value) === Number(id)) resetGroupEditor();
+                loadGroups().then(renderGroupRows);
+                initStreamTree();
+                loadList();
+            }
+        });
+    });
+}
+
+function runGroupAction(id) {
+    var select = document.getElementById('groupRun_' + Number(id));
+    if (!select) return;
+    var action = select.value;
+    var actionNames = {
+        start_forward: '开启分组内全部摄像头转发',
+        stop_forward: '停止分组内全部摄像头转发',
+        start_analysis: '启动分组内全部布控分析',
+        stop_analysis: '停止分组内全部布控分析',
+        enable_record: '开启分组内全部摄像头录像',
+        enable_event_record: '开启分组内全部摄像头事件取证（只保留最近几分钟，报警自动切片）',
+        disable_record: '关闭分组内全部摄像头录像',
+        set_decoder_auto: '把分组内全部摄像头切换为自动硬解（NVDEC 优先）',
+        set_decoder_cuda: '把分组内全部摄像头强制切换为 CUDA 硬解'
+    };
+    confirmDialog('确认' + (actionNames[action] || action) + '？', function() {
+        Api.post('/stream/openCameraGroupAction', { group_id: id, action: action }).then(function(res) {
+            if (res.code !== 1000) {
+                showToast(res.msg, 'error');
+                return;
+            }
+            var summary = res.data || {};
+            showToast(res.msg, Number(summary.failed || 0) ? 'warning' : 'success');
+            loadGroups().then(renderGroupRows);
+            loadList();
+        });
+    });
+}
+
+function checkDecoderCapabilities() {
+    var hint = document.getElementById('decoderCapabilityHint');
+    if (!hint) return;
+    hint.textContent = '正在检测 FFmpeg 解码能力...';
+    Api.get('/stream/openDecoderCapabilities', { refresh: 1 }).then(function(res) {
+        if (!res || res.code !== 1000) {
+            hint.textContent = (res && res.msg) || '解码能力检测失败';
+            showToast(hint.textContent, 'error');
+            return;
+        }
+        var data = res.data || {};
+        g_decoderCaps = data;
+        applyDecoderCaps();
+        var parts = [];
+        parts.push(data.cuda ? 'NVDEC 可用' : (data.cuda_build ? 'CUDA 构建但设备不可用' : 'FFmpeg 无 CUDA 构建'));
+        if (data.scale_cuda) parts.push('GPU 缩放可用');
+        if (data.vaapi) parts.push('VAAPI 可用');
+        else if (data.v4l2_decoders) parts.push('V4L2 解码器存在，但无 /dev/dri 渲染节点');
+        if (data.vaapi_device && !data.vaapi) parts.push('渲染节点 ' + data.vaapi_device);
+        var preferred = { ffmpeg_cuda: 'CUDA 硬解', ffmpeg_vaapi: 'VAAPI 硬解', ffmpeg_cpu: 'CPU 软解' }[data.preferred] || data.preferred || 'CPU 软解';
+        var text = parts.join(' · ') + '；推荐：' + preferred + '。' + (data.reason || '');
+        if (data.cuda_error) text += ' 错误：' + data.cuda_error;
+        hint.textContent = text;
+        showToast(data.reason || '检测完成', data.cuda || data.vaapi ? 'success' : 'warning');
+    }).catch(function() {
+        hint.textContent = '解码能力检测失败，请检查服务日志';
+        showToast(hint.textContent, 'error');
+    });
+}
+
+var g_decoderCaps = null;
+
+function loadDecoderCaps() {
+    Api.get('/stream/openDecoderCapabilities').then(function(res) {
+        if (res && res.code === 1000) {
+            g_decoderCaps = res.data || {};
+            applyDecoderCaps();
+        }
+    }).catch(function() {});
+}
+
+function applyDecoderCaps() {
+    var sel = document.getElementById('f_analysis_decoder');
+    if (!sel || !g_decoderCaps) return;
+    var required = { ffmpeg_cuda: 'cuda', ffmpeg_vaapi: 'vaapi' };
+    Object.keys(required).forEach(function(value) {
+        var opt = Array.from(sel.options).find(function(o) { return o.value === value; });
+        if (!opt) return;
+        var supported = g_decoderCaps[required[value]] === true;
+        var base = opt.textContent.replace(/（不可用）$/, '');
+        opt.disabled = !supported;
+        opt.textContent = supported ? base : base + '（不可用）';
+    });
+    // The group batch menu is rendered separately and must pick up the same
+    // capability result (CUDA option is disabled when no NVIDIA device).
+    if (typeof g_cameraGroups !== 'undefined' && g_cameraGroups.length) {
+        renderGroupRows();
+    }
+}
+
+// 开启转发
+function addStreamProxy(code) {
+    Api.post('/stream/openAddStreamProxy', { code: code }).then(function(res) {
+        showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+        if (res.code === 1000) loadList();
+    });
+}
+
+// 停止转发
+function delStreamProxy(code) {
+    Api.post('/stream/openDelStreamProxy', { code: code }).then(function(res) {
+        showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+        if (res.code === 1000) loadList();
+    });
+}
+
+// 全部开启/停止转发
+function handleAllProxy(handle) {
+    closeBatchMenu();
+    var msg = handle === 'add' ? _t('confirm_start_all_forward', '确认全部开启转发吗？') : _t('confirm_stop_all_forward', '确认全部停止转发吗？');
+    confirmDialog(msg, function() {
+        Api.post('/stream/openHandleAllStreamProxy', { handle: handle }).then(function(res) {
+            showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+            if (res.code === 1000) setTimeout(loadList, 1000);
+        });
+    });
+}
+
+function migrateAllDecoders() {
+    closeBatchMenu();
+    confirmDialog('将全部摄像头切换为自动硬解（NVDEC 优先）？运行中的布控需要重启后生效。', function() {
+        Api.post('/stream/openMigrateDecoders', { mode: 'auto' }).then(function(res) {
+            showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+            if (res.code === 1000) loadList();
+        });
+    });
+}
+
+// 批量操作下拉菜单
+function toggleBatchMenu() {
+    document.getElementById('batchDropdown').classList.toggle('open');
+}
+function closeBatchMenu() {
+    document.getElementById('batchDropdown').classList.remove('open');
+}
+document.addEventListener('click', function(e) {
+    var dd = document.getElementById('batchDropdown');
+    if (dd && !dd.contains(e.target)) closeBatchMenu();
+});
+
+// 删除单个
+function deleteStream(code) {
+    confirmDialog(_t('confirm_delete_camera', '确认删除该摄像头吗？'), function() {
+        Api.post('/stream/openDel', { handle: 'one', code: code }).then(function(res) {
+            showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+            if (res.code === 1000) loadList();
+        });
+    });
+}
+
+// 全部删除
+function deleteAll() {
+    confirmDialog(_t('confirm_delete_all', '确认全部删除吗？此操作不可恢复！'), function() {
+        Api.post('/stream/openDel', { handle: 'all' }).then(function(res) {
+            showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+            if (res.code === 1000) loadList();
+        });
+    });
+}
+
+// 导出
+function exportFile() {
+    window.location.href = '/stream/openExportFile';
+}
+
+// ========== 添加/编辑 ==========
+function openAddModal() {
+    editMode = 'add';
+    document.getElementById('streamModalTitle').textContent = _t('btn_add_video', '添加视频');
+    document.getElementById('f_code').readOnly = false;
+
+    Api.get('/stream/openAddContext').then(function(res) {
+        if (res.code === 1000) {
+            var s = res.stream || {};
+            fillForm(s);
+            openModal('streamModal');
+        } else {
+            showToast(res.msg, 'error');
+        }
+    });
+}
+
+function openEditModal(code) {
+    editMode = 'edit';
+    document.getElementById('streamModalTitle').textContent = _t('modal_edit_video', '编辑视频');
+    document.getElementById('f_code').readOnly = true;
+
+    Api.get('/stream/openEditContext', { code: code }).then(function(res) {
+        if (res.code === 1000) {
+            var s = res.stream || {};
+            fillForm(s);
+            openModal('streamModal');
+        } else {
+            showToast(res.msg, 'error');
+        }
+    });
+}
+
+var currentProto = 'pull';
+var PROTO_TYPES = { pull: 1, onvif: 1, rtmp: 2, gb28181: 21, xiaomi: 1 };
+var PROTO_HINTS = {
+    pull: '支持 RTSP / RTMP / FLV / HLS 地址；TCP 兼容性最好',
+    onvif: '一站式接入：自动探测 RTSP 地址',
+    rtmp: 'RTMP 源站接入，自动转 RTSP/FLV/HLS',
+    gb28181: '平台注册模式：设备注册后自动同步通道',
+    xiaomi: '按通道填写 RTSP 地址接入小米摄像头'
+};
+
+function switchProtoTab(proto, silent) {
+    if (editMode === 'edit' && !silent && proto !== currentProto) {
+        showToast('编辑时不能切换接入协议，请删除后重新添加', 'warning');
+        return;
+    }
+    currentProto = proto;
+    document.getElementById('f_pull_stream_type').value = PROTO_TYPES[proto] || 1;
+    var tabs = document.querySelectorAll('#protoTabs .proto-tab');
+    for (var i = 0; i < tabs.length; i++) {
+        tabs[i].classList.toggle('active', tabs[i].getAttribute('data-proto') === proto);
+    }
+    var panels = document.querySelectorAll('#streamForm .proto-panel');
+    for (var j = 0; j < panels.length; j++) {
+        panels[j].classList.toggle('active', panels[j].getAttribute('data-proto') === proto);
+    }
+    var isGb = proto === 'gb28181';
+    document.getElementById('rowTransport').style.display = isGb ? 'none' : '';
+    document.getElementById('wrapAudio').style.display = isGb ? 'none' : '';
+    document.getElementById('codeGroup').style.display = isGb ? 'none' : '';
+    document.getElementById('f_code').readOnly = (editMode === 'edit');
+    document.getElementById('protoTabHint').textContent = PROTO_HINTS[proto] || '';
+    if (isGb && !document.getElementById('f_gb_device_id').value) {
+        document.getElementById('f_gb_device_id').value = document.getElementById('f_code').value.trim();
+    }
+    if (proto === 'xiaomi' && !document.getElementById('xiaomiChannels').children.length) {
+        renderXiaomiChannels();
+    }
+}
+
+function fillForm(s) {
+    document.getElementById('f_code').value = s.code || '';
+    document.getElementById('f_nickname').value = s.nickname || '';
+    document.getElementById('f_pull_stream_type').value = s.pull_stream_type || 1;
+    document.getElementById('f_is_audio').value = s.is_audio || 0;
+    document.getElementById('f_pull_stream_url').value = s.pull_stream_url || '';
+    document.getElementById('f_rtmp_url').value = (s.pull_stream_type === 2 ? (s.pull_stream_url || '') : '');
+    document.getElementById('f_analysis_stream_url').value = s.analysis_stream_url || '';
+    document.getElementById('f_analysis_decoder').value = s.analysis_decoder || 'auto';
+    var decoderSel = document.getElementById('f_analysis_decoder');
+    var decoderOpt = decoderSel.options[decoderSel.selectedIndex];
+    if (!decoderOpt || decoderOpt.disabled) decoderSel.value = 'auto';
+    document.getElementById('f_analysis_max_side').value = s.analysis_max_side || 0;
+    document.getElementById('f_pull_stream_ip').value = s.pull_stream_ip || '';
+    document.getElementById('f_pull_stream_port').value = s.pull_stream_port || 0;
+    document.getElementById('f_pull_stream_username').value = s.pull_stream_username || '';
+    document.getElementById('f_pull_stream_password').value = s.pull_stream_password || '';
+    document.getElementById('f_onvif_ip').value = s.pull_stream_ip || '';
+    document.getElementById('f_onvif_port').value = s.onvif_port || 80;
+    document.getElementById('f_onvif_rtsp_port').value = s.pull_stream_port || 554;
+    document.getElementById('f_onvif_user').value = s.pull_stream_username || '';
+    document.getElementById('f_onvif_pass').value = s.pull_stream_password || '';
+    document.getElementById('f_onvif_auth_mode').value = s.onvif_auth_mode || 'wssecurity';
+    document.getElementById('f_pull_transport').value = s.pull_transport || 'tcp';
+    document.getElementById('f_fetch_mode').value = s.fetch_mode || 'native';
+    document.getElementById('f_line_name').value = s.line_name || '本机';
+    var gbDeviceId = s.camera_device_id;
+    if (!gbDeviceId || gbDeviceId === 'default') gbDeviceId = s.code || '';
+    document.getElementById('f_gb_device_id').value = gbDeviceId;
+    document.getElementById('f_gb_channel_scan_interval').value = s.gb_channel_scan_interval || 3600;
+    document.getElementById('f_gb_receive_ip').value = s.gb_receive_ip || '';
+    var gbMode = parseInt(s.pull_stream_transfer_mode);
+    if ([1, 2].indexOf(gbMode) < 0) gbMode = 0;
+    document.getElementById('f_gb_transport_mode').value = String(gbMode);
+    document.getElementById('f_camera_name').value = s.camera_name || '';
+    document.getElementById('f_camera_manufacturer').value = s.camera_manufacturer || '';
+    document.getElementById('f_remark').value = s.remark || '';
+    document.getElementById('f_camera_device_id').value = s.camera_device_id || '';
+    var groupSelect = document.getElementById('f_camera_group');
+    groupSelect.value = s.camera_group_id ? String(s.camera_group_id) : '';
+    if (groupSelect.value !== (s.camera_group_id ? String(s.camera_group_id) : '') && s.camera_group_id) {
+        renderGroupSelects();
+        groupSelect.value = String(s.camera_group_id);
+    }
+    var recordMode = parseInt(s.record_enable, 10);
+    document.getElementById('f_record_enable').value = [0, 1, 2].indexOf(recordMode) >= 0 ? String(recordMode) : '0';
+
+    var proto = 'pull';
+    var type = parseInt(s.pull_stream_type);
+    if (type === 21) proto = 'gb28181';
+    else if (type === 2) proto = 'rtmp';
+    if (editMode === 'add') proto = 'pull';
+    switchProtoTab(proto, true);
+    var tabs = document.querySelectorAll('#protoTabs .proto-tab');
+    for (var i = 0; i < tabs.length; i++) {
+        tabs[i].style.display = (editMode === 'edit' && tabs[i].getAttribute('data-proto') !== proto) ? 'none' : '';
+    }
+}
+
+function renderXiaomiChannels() {
+    var count = parseInt(document.getElementById('f_xiaomi_channel_count').value) || 1;
+    var box = document.getElementById('xiaomiChannels');
+    var old = {};
+    for (var i = 0; i < 3; i++) {
+        var el = document.getElementById('xm_url_' + i);
+        if (el) old[i] = el.value;
+    }
+    box.innerHTML = '';
+    for (var idx = 0; idx < count; idx++) {
+        var row = document.createElement('div');
+        row.className = 'xm-channel-row';
+        row.innerHTML = '<span class="xm-label">通道 ' + (idx + 1) + '</span>'
+            + '<input type="text" class="form-input" id="xm_url_' + idx + '" placeholder="rtsp://...">'
+            + '<select class="form-select" id="xm_res_' + idx + '">'
+            + '<option value="auto">分辨率 自动</option>'
+            + '<option value="1">分辨率 1（最高）</option>'
+            + '<option value="2">分辨率 2</option>'
+            + '<option value="3">分辨率 3</option>'
+            + '<option value="4">分辨率 4（最低）</option>'
+            + '</select>';
+        box.appendChild(row);
+        if (old[idx]) document.getElementById('xm_url_' + idx).value = old[idx];
+    }
+}
+
+function scanOnvifFromForm() {
+    openOnvifModal(true);
+}
+
+function collectStreamData(overrides) {
+    var code = document.getElementById('f_code').value.trim();
+    var nickname = document.getElementById('f_nickname').value.trim();
+    var type = parseInt(document.getElementById('f_pull_stream_type').value) || 1;
+    var url = document.getElementById('f_pull_stream_url').value.trim();
+    if (currentProto === 'rtmp') url = document.getElementById('f_rtmp_url').value.trim();
+
+    var data = {
+        code: code,
+        nickname: nickname,
+        pull_stream_type: type,
+        pull_stream_url: url,
+        analysis_stream_url: document.getElementById('f_analysis_stream_url').value.trim(),
+        analysis_decoder: document.getElementById('f_analysis_decoder').value,
+        analysis_max_side: Number(document.getElementById('f_analysis_max_side').value),
+        pull_stream_ip: document.getElementById('f_pull_stream_ip').value.trim(),
+        pull_stream_port: parseInt(document.getElementById('f_pull_stream_port').value) || 0,
+        onvif_username: document.getElementById('f_pull_stream_username').value.trim(),
+        onvif_password: document.getElementById('f_pull_stream_password').value.trim(),
+        camera_name: document.getElementById('f_camera_name').value.trim(),
+        camera_manufacturer: document.getElementById('f_camera_manufacturer').value.trim(),
+        camera_device_id: document.getElementById('f_camera_device_id').value.trim(),
+        camera_group_id: document.getElementById('f_camera_group').value || 0,
+        remark: document.getElementById('f_remark').value.trim(),
+        is_audio: parseInt(document.getElementById('f_is_audio').value),
+        record_enable: parseInt(document.getElementById('f_record_enable').value, 10) || 0,
+        pull_transport: document.getElementById('f_pull_transport').value,
+        fetch_mode: document.getElementById('f_fetch_mode').value,
+        onvif_port: parseInt(document.getElementById('f_onvif_port').value) || 80,
+        onvif_auth_mode: document.getElementById('f_onvif_auth_mode').value,
+        line_name: document.getElementById('f_line_name').value,
+        gb_transport_mode: parseInt(document.getElementById('f_gb_transport_mode').value) || 0,
+        gb_channel_scan_interval: parseInt(document.getElementById('f_gb_channel_scan_interval').value) || 3600,
+        gb_receive_ip: document.getElementById('f_gb_receive_ip').value.trim(),
+        xiaomi_resolutions: ''
+    };
+
+    if (currentProto === 'onvif') {
+        data.pull_stream_type = 1;
+        data.pull_stream_ip = document.getElementById('f_onvif_ip').value.trim();
+        data.pull_stream_port = parseInt(document.getElementById('f_onvif_rtsp_port').value) || 554;
+        data.onvif_username = document.getElementById('f_onvif_user').value.trim();
+        data.onvif_password = document.getElementById('f_onvif_pass').value;
+        data.onvif_port = parseInt(document.getElementById('f_onvif_port').value) || 80;
+        data.onvif_auth_mode = document.getElementById('f_onvif_auth_mode').value;
+    }
+    if (currentProto === 'gb28181') {
+        data.pull_stream_type = 21;
+        data.pull_stream_url = '';
+        data.pull_stream_ip = '';
+        data.pull_stream_port = 0;
+        data.onvif_username = '';
+        data.onvif_password = '';
+        var gbId = document.getElementById('f_gb_device_id').value.trim() || code;
+        data.code = gbId;
+        data.camera_device_id = gbId;
+    }
+    if (overrides) {
+        for (var k in overrides) {
+            if (Object.prototype.hasOwnProperty.call(overrides, k)) data[k] = overrides[k];
+        }
+    }
+    return data;
+}
+
+function postStream(data) {
+    var url = editMode === 'add' ? '/stream/openAdd' : '/stream/openEdit';
+    return Api.post(url, data);
+}
+
+function submitStreamForm() {
+    var code = document.getElementById('f_code').value.trim();
+    var nickname = document.getElementById('f_nickname').value.trim();
+    if (!code) { showToast(_t('toast_code_required', '编号不能为空'), 'warning'); return false; }
+    if (!nickname) { showToast(_t('toast_name_required', '名称不能为空'), 'warning'); return false; }
+
+    if (editMode === 'add' && currentProto === 'onvif') {
+        var ip = document.getElementById('f_onvif_ip').value.trim();
+        if (!ip) { showToast('请填写 ONVIF 设备 IP', 'warning'); return false; }
+        var probe = {
+            ip: ip,
+            port: parseInt(document.getElementById('f_onvif_port').value) || 80,
+            rtsp_port: parseInt(document.getElementById('f_onvif_rtsp_port').value) || 554,
+            username: document.getElementById('f_onvif_user').value.trim(),
+            password: document.getElementById('f_onvif_pass').value
+        };
+        showToast('正在探测 ONVIF 设备…', 'info');
+        Api.get('/stream/openOnvifProbe', probe).then(function(res) {
+            if (!res || res.code !== 1000) {
+                showToast((res && res.msg) || 'ONVIF 探测失败，可切到「拉流」手填地址', 'error');
+                return;
+            }
+            var d = res.data || {};
+            document.getElementById('f_pull_stream_url').value = d.rtsp_url || '';
+            var data = collectStreamData({ pull_stream_url: d.rtsp_url || '' });
+            postStream(data).then(function(r) {
+                showToast(r.msg, r.code === 1000 ? 'success' : 'error');
+                if (r.code === 1000) { closeModal('streamModal'); loadList(); }
+            });
+        });
+        return false;
+    }
+
+    if (editMode === 'add' && currentProto === 'xiaomi') {
+        var count = parseInt(document.getElementById('f_xiaomi_channel_count').value) || 1;
+        var baseCode = code;
+        var resolutions = [];
+        var jobs = [];
+        for (var idx = 0; idx < count; idx++) {
+            var u = document.getElementById('xm_url_' + idx).value.trim();
+            if (!u) { showToast('通道 ' + (idx + 1) + ' 的 RTSP 地址不能为空', 'warning'); return false; }
+            resolutions.push(document.getElementById('xm_res_' + idx).value);
+            jobs.push({
+                code: idx === 0 ? baseCode : baseCode + '-' + (idx + 1),
+                nickname: count > 1 ? nickname + ' 通道' + (idx + 1) : nickname,
+                url: u
+            });
+        }
+        var chain = Promise.resolve(true);
+        jobs.forEach(function(job) {
+            chain = chain.then(function(ok) {
+                if (!ok) return false;
+                var data = collectStreamData({
+                    code: job.code,
+                    nickname: job.nickname,
+                    pull_stream_url: job.url,
+                    xiaomi_resolutions: resolutions.join(',')
+                });
+                return postStream(data).then(function(r) {
+                    if (r.code !== 1000) {
+                        showToast(job.nickname + '：' + r.msg, 'error');
+                        return false;
+                    }
+                    return true;
+                });
+            });
+        });
+        chain.then(function(ok) {
+            if (ok) {
+                showToast('已添加 ' + count + ' 路通道', 'success');
+                closeModal('streamModal');
+                loadList();
+            }
+        });
+        return false;
+    }
+
+    var url = document.getElementById('f_pull_stream_url').value.trim();
+    if (currentProto === 'rtmp') url = document.getElementById('f_rtmp_url').value.trim();
+    if (editMode === 'add' && currentProto !== 'gb28181' && !url) {
+        showToast(_t('toast_stream_url_required', '直播流地址不能为空'), 'warning');
+        return false;
+    }
+    if (currentProto === 'gb28181' && !document.getElementById('f_gb_device_id').value.trim()) {
+        showToast('请填写国标设备 ID', 'warning');
+        return false;
+    }
+
+    postStream(collectStreamData()).then(function(res) {
+        showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+        if (res.code === 1000) { closeModal('streamModal'); loadList(); }
+    });
+    return false;
+}
+
+// ========== 导入 ==========
+function openImportModal() {
+    document.getElementById('importFile').value = '';
+    document.getElementById('importFileName').textContent = _t('placeholder_no_file', '未选择文件');
+    document.getElementById('importFileName').classList.remove('has-file');
+    document.getElementById('importRemark').value = '';
+    openModal('importModal');
+}
+
+// 文件选择框美化：选中后显示文件名
+(function() {
+    document.addEventListener('change', function(e) {
+        if (e.target && e.target.id === 'importFile') {
+            var nameEl = document.getElementById('importFileName');
+            if (e.target.files && e.target.files.length > 0) {
+                nameEl.textContent = e.target.files[0].name;
+                nameEl.classList.add('has-file');
+            } else {
+                nameEl.textContent = _t('placeholder_no_file', '未选择文件');
+                nameEl.classList.remove('has-file');
+            }
+        }
+    });
+})();
+
+function submitImport() {
+    var file = document.getElementById('importFile').files[0];
+    if (!file) { showToast(_t('toast_select_file', '请选择文件'), 'warning'); return; }
+    if (file.size > 10 * 1024 * 1024) { showToast(_t('toast_file_size_limit', '文件大小不能超过10M'), 'warning'); return; }
+
+    var fd = new FormData();
+    fd.append('file', file);
+    fd.append('importRemark', document.getElementById('importRemark').value.trim());
+
+    fetch('/stream/openImportFile', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: csrfHeaders(),
+        body: fd
+    })
+    .then(function(r) { return r.json(); })
+    .then(function(res) {
+        showToast(res.msg, res.code === 1000 ? 'success' : 'error');
+        if (res.code === 1000) {
+            closeModal('importModal');
+            loadList();
+        }
+    });
+}
+
+// ========== ONVIF 发现 ==========
+function openOnvifModal(pickToForm){
+    window._onvifPickToForm = !!pickToForm;
+    document.getElementById('onvifBody').innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:24px">'+_t('onvif_scan_hint','点击「开始扫描」发现局域网 ONVIF 摄像头')+'</td></tr>';
+    openModal('onvifModal');
+}
+
+function scanOnvif(){
+    var btn = document.getElementById('btnOnvifScan');
+    var body = document.getElementById('onvifBody');
+    btn.disabled = true;
+    body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:24px">'+_t('onvif_scanning','扫描中...')+'</td></tr>';
+    var p = {
+        timeout: 4,
+        username: document.getElementById('onvif_user').value.trim(),
+        password: document.getElementById('onvif_pass').value,
+        resolve_rtsp: document.getElementById('onvif_resolve').checked ? 1 : 0
+    };
+    Api.get('/stream/openOnvifDiscover', p).then(function(res){
+        btn.disabled = false;
+        body.innerHTML = '';
+        if(!res || res.code!==1000 || !(res.data||[]).length){
+            body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#9ca3af;padding:24px">'+_t('onvif_no_devices','未发现 ONVIF 设备')+'</td></tr>';
+            return;
+        }
+        res.data.forEach(function(d, idx){
+            var tr = document.createElement('tr');
+            var rtsp = d.rtsp_url ? escapeHtml(d.rtsp_url) : '<span style="color:#9ca3af">--</span>';
+            tr.innerHTML = '<td class="mono">'+escapeHtml(d.ip||'')+'</td>'
+                +'<td>'+escapeHtml(d.name||('Device-'+(idx+1)))+'</td>'
+                +'<td style="font-size:11px;max-width:180px;overflow:hidden;text-overflow:ellipsis" title="'+escapeHtml(d.xaddr||'')+'">'+escapeHtml((d.xaddr||'').substring(0,40))+'</td>'
+                +'<td style="font-size:11px;max-width:220px;overflow:hidden;text-overflow:ellipsis" title="'+(d.rtsp_url||'')+'">'+rtsp+'</td>'
+                +'<td><button class="btn btn-sm" onclick="addFromOnvif('+idx+')">'+_t('onvif_add_stream','添加')+'</button></td>';
+            tr._onvifData = d;
+            body.appendChild(tr);
+        });
+        window._onvifList = res.data;
+    }).catch(function(){
+        btn.disabled = false;
+        body.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#dc2626;padding:24px">'+_t('load_failed','加载失败')+'</td></tr>';
+    });
+}
+
+function addFromOnvif(idx){
+    var d = (window._onvifList||[])[idx];
+    if(!d) return;
+    closeModal('onvifModal');
+    if (window._onvifPickToForm) {
+        window._onvifPickToForm = false;
+        document.getElementById('f_onvif_ip').value = d.ip || '';
+        if (d.rtsp_url) document.getElementById('f_pull_stream_url').value = d.rtsp_url;
+        if (!document.getElementById('f_nickname').value.trim() && d.name) {
+            document.getElementById('f_nickname').value = d.name;
+        }
+        if (d.name) document.getElementById('f_camera_name').value = d.name;
+        var pickUser = document.getElementById('onvif_user').value.trim();
+        var pickPass = document.getElementById('onvif_pass').value;
+        if (pickUser) {
+            document.getElementById('f_onvif_user').value = pickUser;
+            document.getElementById('f_pull_stream_username').value = pickUser;
+        }
+        if (pickPass) {
+            document.getElementById('f_onvif_pass').value = pickPass;
+            document.getElementById('f_pull_stream_password').value = pickPass;
+        }
+        return;
+    }
+    editMode = 'add';
+    document.getElementById('streamModalTitle').textContent = _t('btn_add_video', '添加视频');
+    document.getElementById('f_code').readOnly = false;
+    Api.get('/stream/openAddContext').then(function(res){
+        if(res.code !== 1000){ showToast(res.msg,'error'); return; }
+        var s = res.stream || {};
+        fillForm(s);
+        switchProtoTab('pull', true);
+        document.getElementById('f_nickname').value = d.name || ('ONVIF-'+d.ip);
+        document.getElementById('f_camera_name').value = d.name || '';
+        document.getElementById('f_pull_stream_ip').value = d.ip || '';
+        document.getElementById('f_onvif_ip').value = d.ip || '';
+        if(d.rtsp_url){
+            document.getElementById('f_pull_stream_url').value = d.rtsp_url;
+        }
+        var user = document.getElementById('onvif_user').value.trim();
+        var pass = document.getElementById('onvif_pass').value;
+        if(user) document.getElementById('f_pull_stream_username').value = user;
+        if(pass) document.getElementById('f_pull_stream_password').value = pass;
+        document.getElementById('f_onvif_user').value = user;
+        document.getElementById('f_onvif_pass').value = pass;
+        openModal('streamModal');
+    });
+}
+
+// 初始化
+// 反 Chrome autofill：input 上加了 readonly，Chrome 会跳过该字段不填充，
+// 用户首次点击/聚焦时移除 readonly 即可正常输入
+var savedStreamGroup = (window.StreamTree && StreamTree.saved()) || -1;
+document.getElementById('f_code').addEventListener('input', function() {
+    if (currentProto === 'gb28181') {
+        document.getElementById('f_gb_device_id').value = this.value.trim();
+    }
+});
+loadGroups().then(function() {
+    var select = document.getElementById('searchGroup');
+    if (select && savedStreamGroup >= 0) select.value = String(savedStreamGroup);
+    loadList(1);
+});
+initStreamTree(savedStreamGroup);
+loadDecoderCaps();
+startRuntimePolling();
+</script>
+{% endblock %}

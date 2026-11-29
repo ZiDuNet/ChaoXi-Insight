@@ -1,0 +1,35 @@
+# OS
+**/.DS_Store
+**/Thumbs.db
+
+# 依赖
+**/node_modules/
+**/.pnpm-store/
+**/bun.lockb
+**/__pycache__/
+**/*.pyc
+**/.venv/
+**/venv/
+
+# 环境与本地配置
+**/.env
+**/.env.local
+**/*.log
+
+# 运行时数据与数据库
+data/**/*.sqlite
+data/**/*.sqlite-*
+data/**/*.db
+data/**/backups/
+data/**/*.downloading
+
+# 临时目录（唯一合法临时目录，内容不入库）
+.tmp/
+.playwright-cli/
+
+# 构建产物
+**/.next/
+**/out/
+**/dist/
+**/build/
+_output/

@@ -1,0 +1,6 @@
+#!/bin/sh
+# Wrapper: rkmpp-enabled ffmpeg needs its own shared libraries.
+DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+LD_LIBRARY_PATH="$DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export LD_LIBRARY_PATH
+exec "$DIR/bin/ffmpeg" "$@"

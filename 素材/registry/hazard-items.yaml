@@ -1,0 +1,1934 @@
+# 隐患检测项注册表 —— 系统唯一事实来源
+#
+# 本文件是「监控业务 / 自动标注 / 分析校验 / 整改依据 / 大屏统计」的共同上游。
+# 其余所有定义都从这里派生，禁止各自维护。
+#
+# 两级知识模型：
+#   检测项 (本文件的 items)          —— 视觉上可判的一类隐患 = 一个模型输出头 = 一个标注标签集合
+#     └─ 知识条目 (registry/knowledge/vol-XX.yaml) —— 该类下的具体隐患条目 = 违规条款 + 风险 + 整改措施 + 照片
+#
+# 字段说明：
+#   id                   隐患条目 ID
+#   name                 名称
+#   detect               判定方式：DET 目标检测 / CLS 图像分类 / REG 区域规则 / SEQ 时序行为
+#                        / OCR 文字识别 / DIFF 基线比对 / MULTI 多机位协同
+#   level                L1 提示 / L2 告警 / L3 紧急
+#   enabled_by_default   是否在 init 后默认开启
+#   verify               校验策略（可多选）：none 不校验 / baseline 和稳定情况对比
+#                        / labeled 和标注情况对比 / concurrent 和同期对比
+#   data_dep             数据依赖：visual 纯视觉可判 / visual+measurement 需量测或工程数据
+#                        / external-system 需接入外部系统 / management 管理类需台账审批
+#   model_group          共享模型组：同组检测项由同一个多标签模型一次输出（决定算力预算）
+#   camera_req           所需机位/视角
+#   scene                适用场景（与摄像头分组对应）
+#   source               知识来源：图集卷别 + 类别名（对应知识条目的父节点）
+#   notes                备注与限制
+#
+# 只有 data_dep == visual 的项进入 AI 检测项交付范围；其余进入 external_sources / 资料合规清单。
+
+version: 1
+updated: "2026-11-19"
+
+# ---------------------------------------------------------------------------
+# 外部数据源清单：以下检测项依赖非视觉数据，需接入对应系统后才能落地
+# ---------------------------------------------------------------------------
+external_sources:
+  - id: DS-METEO
+    name: 气象预警数据源
+    unblocks: [WEA-001, WEA-002, WEA-003, WEA-004]
+    note: >
+      产品形态为离线一体机，实时预警须以「可选插件 + 本地缓存」方式提供。
+      台风/暴雨等长时效预警可每日拉取一次缓存；高温/雷电为小时级，离线模式下不支持。
+      离线部署下 WEA 组默认关闭。
+  - id: DS-TZJ-BLACKBOX
+    name: 塔机安全监控装置（黑匣子）数据
+    unblocks: [LIFT-001, LIFT-002, LIFT-005, LIFT-006]
+    note: 安全保护装置是否被短接、力矩/起重量/高度限位是否有效，外部机位看不到。
+  - id: DS-SCJ-SAFE
+    name: 施工升降机安全保护装置数据
+    unblocks: [LIFT-009, LIFT-012, LIFT-014, LIFT-016]
+  - id: DS-DL-WEIGHT
+    name: 吊篮称重/超载保护数据
+    unblocks: [LIFT-020, LIFT-023]
+  - id: DS-PIT-MONITOR
+    name: 基坑自动化变形监测系统
+    unblocks: [PIT-006]
+    note: 测点读数不在监控画面上，OCR 读不到。
+  - id: DS-SCAFF-LOAD
+    name: 脚手架/模板支架荷载传感或浇筑方量计量
+    unblocks: [SCAF-005, FORM-003, SCAF-012]
+  - id: DS-MULTI-TOWER
+    name: 多塔机坐标与高度协同数据
+    unblocks: [LIFT-008]
+  - id: DS-PM
+    name: 扬尘/颗粒物监测数据
+    unblocks: [GEN-005]
+  - id: DS-LUX
+    name: 照度计 / 现场照度量化
+    unblocks: [ELEC-005]
+
+# ---------------------------------------------------------------------------
+# 可定位性分档（L1 标注层能否把判定落成 bbox —— 决定该项能否训成 YOLO）
+#
+#   A 可定位   隐患直接附着在画面上的某个物体/区域 → grounding 出 bbox → 可训检测器
+#   B 弱可定位 需先框参照物、或需 ROI 标定、或需多帧关联 → 近似 bbox，需规则辅助
+#   C 不可定位 判定对象不是画面上的物体（物理量、整机状态、跨机位、需外部数据）
+#              → 不进 L2 感知层，留 L3 研判或转外部数据源
+#
+# 未在 B/C 列出的项默认为 A。
+# 分档为初判，M2 前需用图集实际照片验证（尤其 B 档）。
+# ---------------------------------------------------------------------------
+locatability:
+  default: A
+  B:
+    - EDGE-004   # 垂直通道缺失：需知道"应有通道"的位置
+    - EDGE-007   # 人工挖孔桩防坠措施：需桩位与作业面关系
+    - EDGE-009   # 脚手架与结构外表面贯通缝隙：需框"缝隙"这一负向区域
+    - PIT-001    # 基坑支护形式不符：先框支护面再判形式
+    - PIT-007    # 支撑拆除违规：框支撑缺失区，"违规"需审批比对
+    - PIT-008    # 基坑作业环境：带电/明火/照明三要素混合
+    - PIT-009    # 直壁无支护开挖：框侧壁，坡率需量测
+    - SCAF-003   # 连墙件/剪刀撑缺失：远景像素不足，需近景机位
+    - SCAF-005   # 物料平台高宽比：需平台整体框 + 比例规则
+    - SCAF-006   # 擅自拆连墙件：需与基线比对
+    - SCAF-008   # 附着升降架架体构造
+    - SCAF-009   # 竖向主框架构造
+    - SCAF-010   # 水平支承结构构造
+    - SCAF-011   # 附着支承装置"连接不牢"
+    - SCAF-012   # 升降机构（齿条/滚轮/制动）
+    - SCAF-013   # 特殊部位构造
+    - SCAF-014   # 违规升降/超员：需片段
+    - SCAF-016   # 卸料平台连接不可靠：需框连接点
+    - LIFT-006   # 塔机基础沉降：需监测数据
+    - LIFT-007   # 塔机电控（接地/限位开关）
+    - LIFT-015   # 层门缺失：需逐层跟踪
+    - LIFT-016   # 升降机电气系统
+    - LIFT-018   # 基础积水可判，顶板未验算不可判
+    - LIFT-020   # 安全距离不可判、铭牌可判（混合）
+    - LIFT-024   # 吊篮安全锁/限位
+    - LIFT-026   # 吊篮电控
+    - LIFT-031   # 吊篮超载需称重、安全绳可判（混合）
+    - FORM-003   # 可调托撑/悬臂超长：需近景 + 尺度参照
+    - FORM-004   # 模板系统主次龙骨：需模板下近景
+    - STEL-002   # 钢构件吊装（吊点/索具/指挥）
+    - STEL-003   # 高强螺栓/临时固定
+    - PRE-003    # 构件吊装
+    - PRE-004    # 构件安装就位偏差
+    - TUN-001    # 盾构作业面整体状态
+    - TUN-002    # 矿山法作业面整体状态
+    - TUN-003    # 盾构安全通道/筒体
+    - TUN-004    # 台车/台架作业
+    - TUN-005    # 开仓/修缺
+    - DECO-002   # 攀登与悬空作业
+    - MUNI-001   # 挡土墙/高边坡
+    - MUNI-002   # 管道沟槽
+    - MUNI-003   # 沉井
+    - MUNI-005   # 城市桥梁
+    - MUNI-007   # 钢板桩围堰
+    - MUNI-008   # 顶管工作井
+    - GEN-001    # 围栏缺失：负向属性，需先检测到围栏
+    - GEN-003    # 人员倒地：需时序
+    - MECH-003   # 设备运行中人员进入：需时序
+    - PPE-006    # 机械回转半径闯入：需 ROI 标定
+  C:
+    - PIT-003    # 坡率/标高是几何量，画面判不了
+    - PIT-010    # 荷载是否超限需设计限值
+    - SCAF-007   # 脚手架超载需荷载传感
+    - LIFT-001   # 限位短接发生在司机室/电箱内部
+    - LIFT-008   # 需多塔坐标与高度数据
+    - LIFT-010   # 需升降机自身保护装置数据
+    - ELEC-005   # 照度需量化测量
+    - GEN-005    # 扬尘影响需 PM 数据
+    - WEA-001    # 需气象预警数据
+    - WEA-002    # 需气象预警数据
+    - WEA-003    # 需气象预警数据
+    - WEA-004    # 需气象预警数据
+
+# ---------------------------------------------------------------------------
+# 重大事故隐患判据（2024 版）
+# 来源：图集 12 第 1.4 节索引原文 + 12 各章正文的重大隐患标注（13 条措施）
+# 《房屋市政工程生产安全重大事故隐患判定标准（2024 版）》第九条：
+#   第二款 单榀钢桁架（屋架）等预制构件安装时未采取防失稳措施
+#   第三款 悬挑式卸料平台的搁置点、拉结点、支撑点未设置在稳定的主体结构上，且未做可靠连接
+#   第四款 脚手架与结构外表面之间贯通未采取水平防护措施，或电梯井道内贯通未采取水平防护措施且电梯井口未设置防护门
+#   第五款 高处作业吊篮超载使用，或安全锁失效、安全绳（用于挂设安全带）未独立悬挂
+# 命中任一条 → L3，强制处置闭环
+# ---------------------------------------------------------------------------
+major_hazard_criteria:
+  - clause: "第九条第二款"
+    text: 单榀钢桁架（屋架）等预制构件安装时未采取防失稳措施
+    source_sections: ["12 CH6-7-02 (6.7.2 垂直攀登作业-预制构件安装)"]
+    detection_items: [PRE-008]
+  - clause: "第九条第三款"
+    text: 悬挑式卸料平台的搁置点、拉结点、支撑点未设置在稳定的主体结构上，且未做可靠连接
+    source_sections: ["12 CH6-6-03 (6.6.3 悬挑式操作平台防护措施)", "12 CH7-5-03 (7.5.3 悬挑式操作平台防护)"]
+    detection_items: [SCAF-016]
+  - clause: "第九条第四款"
+    text: 脚手架与结构外表面之间贯通未采取水平防护措施，或电梯井道内贯通未采取水平防护措施且电梯井口未设置防护门
+    source_sections:
+      - "12 CH6-1-06 (6.1.5 脚手架架体层间防护)"
+      - "12 CH6-1-08 (6.1.7 承插型盘扣脚手架层间防护措施)"
+      - "12 CH6-1-11 (6.1.9 悬挑式脚手架悬挑层防护措施)"
+      - "12 CH6-1-16 (6.1.13 附着式升降脚手架架体底部防护措施)"
+      - "12 CH6-5-09 (6.5.6 电梯井洞口防护-开放式电梯井)"
+      - "12 CH6-5-10 (6.5.6 电梯井洞口防护-一般电梯井)"
+      - "12 CH7-1-02 (7.1.2 洞口作业防护)"
+    detection_items: [EDGE-009]
+  - clause: "第九条第五款"
+    text: 高处作业吊篮超载使用，或安全锁失效、安全绳（用于挂设安全带）未独立悬挂
+    source_sections:
+      - "12 CH7-4-01 (7.4.1 吊篮安装、移位、检修、拆除防护)"
+      - "12 CH7-4-02 (7.4.2 吊篮作业防护)"
+      - "12 CH7-7-02 (7.7.2 吊篮作业防护-幕墙)"
+    detection_items: [LIFT-031]
+
+# ---------------------------------------------------------------------------
+# 资料合规清单（management）：来自各分册第 3 章「资料管理类安全隐患」
+# 图像判不了，须靠台账/方案/审批流程数字化
+# ---------------------------------------------------------------------------
+doc_compliance:
+  source_note: 01–10 各分册第 3 章，体例为「专项施工方案 / 技术管理资料」两方面
+  items:
+    - id: DOC-001
+      name: 专项施工方案未编制
+      data_dep: management
+      source: {volume: "01-10", category: "资料安全隐患/专项施工方案编制"}
+      level: L3
+    - id: DOC-002
+      name: 专项施工方案内容不满足编制指南要求（缺计算书、施工图纸）
+      data_dep: management
+      source: {volume: "01-10", category: "资料安全隐患/专项施工方案编制"}
+      level: L2
+    - id: DOC-003
+      name: 专项施工方案审核审批手续不合规（未审批、非技术负责人、未经总监审查）
+      data_dep: management
+      source: {volume: "03,04", category: "资料安全隐患/审核审批手续"}
+      level: L3
+    - id: DOC-004
+      name: 超一定规模危大工程未组织专家论证或论证程序不合规
+      data_dep: management
+      source: {volume: "03,04", category: "资料安全隐患/审核审批手续"}
+      level: L3
+    - id: DOC-005
+      name: 安全技术交底缺失或交底内容、签认人员不符合规定
+      data_dep: management
+      source: {volume: "01-10", category: "资料安全隐患/技术交底"}
+      level: L3
+    - id: DOC-006
+      name: 验收记录与现场施工进度不符，验收内容未量化、责任人未签认
+      data_dep: management
+      source: {volume: "10", category: "资料安全隐患/验收记录"}
+      level: L2
+    - id: DOC-007
+      name: 未编制生产安全事故应急救援预案或预案不具针对性
+      data_dep: management
+      source: {volume: "10", category: "资料安全隐患/应急救援预案"}
+      level: L3
+    - id: DOC-008
+      name: 特种作业人员无证操作
+      data_dep: management
+      source: {volume: "03,04,07,08", category: "资料安全隐患/技术管理资料"}
+      level: L3
+
+# ---------------------------------------------------------------------------
+# 场景预设：检测项按摄像头分组（场景）差异化启停，而非全局一刀切
+# ---------------------------------------------------------------------------
+scene_presets:
+  - id: SC-PASSAGE
+    name: 人员通道
+    camera_req: 人员通道近景
+    items: [PPE-001, PPE-002, PPE-003, GEN-001, GEN-002, FIRE-001]
+  - id: SC-WORKFACE
+    name: 作业面
+    camera_req: 作业面全景
+    items: [PPE-001, PPE-002, PPE-004, STEL-004, FIRE-002, GEN-003]
+  - id: SC-PIT
+    name: 基坑区
+    camera_req: 俯视基坑全景
+    items: [PIT-001, PIT-002, PIT-004, PIT-005, EDGE-001, EDGE-002, PPE-001, PPE-002]
+  - id: SC-TOWER
+    name: 塔吊区
+    camera_req: 正对塔吊臂全景
+    items: [LIFT-005, MECH-001, MECH-002, PPE-002]
+  - id: SC-SCAFFOLD
+    name: 脚手架/模板区
+    camera_req: 正对架体全景
+    items: [SCAF-001, SCAF-002, SCAF-003, SCAF-005, FORM-001, FORM-002, FORM-003]
+  - id: SC-EDGE
+    name: 临边洞口
+    camera_req: 洞口/临边近景
+    items: [EDGE-001, EDGE-002, EDGE-003, PPE-004]
+  - id: SC-POWER
+    name: 配电区
+    camera_req: 配电箱近景
+    items: [ELEC-002, ELEC-003]
+
+# ---------------------------------------------------------------------------
+# 检测项目录
+# ---------------------------------------------------------------------------
+groups:
+  # ===== PPE 人员个体防护 =====
+  - id: PPE
+    name: 人员个体防护
+    model_group: MG-PPE
+    items:
+      - id: PPE-001
+        name: 未佩戴安全帽
+        detect: [DET]
+        level: L2
+        enabled_by_default: true
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [人员通道近景, 作业面全景]
+        scene: [SC-PASSAGE, SC-WORKFACE, SC-PIT]
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+        notes: 数据最成熟（OSHA/CPPE），但公开数据集多为 CC BY-NC，商用前须换可商用来源
+      - id: PPE-002
+        name: 未穿反光背心
+        detect: [DET]
+        level: L1
+        enabled_by_default: true
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [人员通道近景, 作业面全景, 塔吊区]
+        scene: [SC-PASSAGE, SC-WORKFACE, SC-PIT, SC-TOWER]
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+      - id: PPE-003
+        name: 未穿安全鞋
+        detect: [DET]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [人员通道近景]
+        scene: [SC-PASSAGE]
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+      - id: PPE-004
+        name: 高处作业未系安全带或未挂锚点
+        detect: [DET, REG]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [高处作业面近景]
+        scene: [SC-WORKFACE, SC-EDGE]
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+        notes: 安全带条目在 09 的【人员个体防护】4.8，不在【高处作业防护】
+      - id: PPE-005
+        name: 焊接切割未戴防护面罩/护目镜
+        detect: [DET]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [焊接作业面近景]
+        scene: [SC-WORKFACE]
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+        notes: 面罩条目在 09 的【人员个体防护】4.8.2
+      - id: PPE-006
+        name: 人员进入机械回转半径内
+        detect: [DET, REG]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [塔吊回转区全景]
+        scene: [SC-TOWER]
+        source: {volume: "09", category: "高处作业防护", category_id: GZ-GC}
+        notes: 需要回转半径 ROI 标定
+
+  # ===== WEA 灾害天气联动 =====
+  - id: WEA
+    name: 灾害天气联动
+    model_group: MG-WEA
+    items:
+      - id: WEA-001
+        name: 暴雨预警期间人员滞留基坑/低洼区
+        detect: [REG]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-WEA
+        camera_req: [俯视基坑全景, 低洼区全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "作业环境", category_id: JC-ZYHJ}
+        notes: 依赖 DS-METEO；离线部署下默认关闭
+      - id: WEA-002
+        name: 大风预警期间塔机/吊篮未停机
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-WEA
+        camera_req: [正对塔吊臂全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "其他项目", category_id: TZJ-QT}
+        notes: 依赖 DS-METEO；离线部署下默认关闭
+      - id: WEA-003
+        name: 高温预警期间露天作业未采取降温措施
+        detect: [DET]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: external-system
+        model_group: MG-WEA
+        camera_req: [露天作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: null, category: null}
+        notes: >
+          遮阳棚/调作息/发防暑药品画面判不了；且高温预警≠强制停工（红色预警才有强制要求），
+          一刀切必大量误报。建议只做提示不作告警，或改为「红色预警才启用」。
+      - id: WEA-004
+        name: 雷电预警期间高处/金属结构作业未停止
+        detect: [REG]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-WEA
+        camera_req: [高处作业面全景, 钢结构作业面全景]
+        scene: [SC-WORKFACE, SC-EDGE]
+        source: {volume: "09", category: "焊接切割作业", category_id: GZ-HJ}
+        notes: 依赖 DS-METEO；离线部署下默认关闭
+
+  # ===== FIRE 明火与烟火 =====
+  - id: FIRE
+    name: 明火与烟火
+    model_group: MG-FIRE
+    items:
+      - id: FIRE-001
+        name: 出现明火或烟雾
+        detect: [DET, CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [none]
+        data_dep: visual
+        model_group: MG-FIRE
+        camera_req: [任意]
+        scene: [SC-PASSAGE, SC-WORKFACE]
+        source: {volume: null, category: null}
+        notes: 图集无对应条目；OSHA 数据集含火烟类但许可待核实
+      - id: FIRE-002
+        name: 动火点周边存在可燃物或未配置灭火器
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-FIRE
+        camera_req: [焊接作业面近景]
+        scene: [SC-WORKFACE]
+        source: {volume: "09", category: "焊接切割作业", category_id: GZ-HJ}
+      - id: FIRE-003
+        name: 配电箱/电缆周边堆放可燃物
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-FIRE
+        camera_req: [配电箱近景]
+        scene: [SC-POWER]
+        source: {volume: "13", category: null}
+
+  # ===== MECH 机械与车辆 =====
+  - id: MECH
+    name: 机械与车辆
+    model_group: MG-MECH
+    items:
+      - id: MECH-001
+        name: 人员闯入塔机回转半径/吊物作业区
+        detect: [DET, REG]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MECH
+        camera_req: [塔吊回转区全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "其他项目", category_id: TZJ-QT}
+        notes: 04【作业环境】里全是塔机与建构筑物/相邻塔机的安全距离，无人员闯入条目，来源改指【其他项目】
+      - id: MECH-002
+        name: 吊物下方站人
+        detect: [DET, REG]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MECH
+        camera_req: [吊装作业区全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "其他项目", category_id: TZJ-QT}
+        notes: 对应 04 4.9.1 违规吊运短物料「当吊物上站人时不得起吊」(JGJ 196-2010 第4.0.12条)
+      - id: MECH-003
+        name: 吊篮/升降设备运行中人员违规进入
+        detect: [SEQ]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MECH
+        camera_req: [吊篮近景]
+        scene: []
+        source: {volume: "08", category: "升降作业", category_id: DL-SJZY}
+      - id: MECH-004
+        name: 车辆/机械与人员安全距离不足
+        detect: [DET, REG]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-MECH
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: null, category: null}
+        notes: OSHA 数据集含机械类，许可待核实
+
+  # ===== EDGE 临边洞口与高处坠落 =====
+  - id: EDGE
+    name: 临边洞口与高处坠落
+    model_group: MG-EDGE
+    source_note: >
+      依据图集 12《广东省房屋市政工程防止高处坠落措施指引》（10 章 / 34 二级 / 约 100 细项，文字层完整）。
+      12 是「应然措施」体例，与 01-10 的「实然隐患」互补：12 给正确做法，01-10 给违规实例。
+    items:
+      - id: EDGE-001
+        name: 临边防护栏/围挡缺失或破损
+        detect: [CLS]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [临边近景, 作业面全景]
+        scene: [SC-PIT, SC-EDGE]
+        source: {volume: "12", category: "4 施工场地 / 5 地基基础阶段 / 6.5 临边、洞口", category_id: CH6-5}
+      - id: EDGE-002
+        name: 水平洞口未盖板、未封闭
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [洞口近景]
+        scene: [SC-PIT, SC-EDGE]
+        source: {volume: "12", category: "5.8 各类检查井洞口防护 / 6.5 临边、洞口", category_id: CH5-8}
+      - id: EDGE-003
+        name: 高处作业无可靠立足点、未挂安全带
+        detect: [DET, REG]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [高处作业面近景]
+        scene: [SC-EDGE, SC-WORKFACE]
+        source: {volume: "12", category: "3 安全防护用品 / 6 主体结构阶段", category_id: null}
+      - id: EDGE-004
+        name: 垂直通道（爬梯/马道）缺失或防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [上下通道近景]
+        scene: [SC-PIT]
+        source: {volume: "12", category: "5.1 基坑上下通道 / 4.6 支撑架人行通道", category_id: CH5-1}
+      - id: EDGE-005
+        name: 上下作业面未设置防护栏杆
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: "10", category: "高处作业", category_id: ZX-GZGY}
+      - id: EDGE-006
+        name: 桩孔口/井孔口防护缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [桩孔口近景]
+        scene: [SC-PIT]
+        source: {volume: "12", category: "5.3 桩孔口防护", category_id: CH5-3}
+      - id: EDGE-007
+        name: 人工挖孔桩作业防坠措施缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [桩位近景]
+        scene: [SC-PIT]
+        source: {volume: "12", category: "5.5 人工挖孔桩防高坠措施", category_id: CH5-5}
+      - id: EDGE-008
+        name: 内支撑梁/钢支撑临边防护缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [基坑内全景]
+        scene: [SC-PIT]
+        source: {volume: "12", category: "5.6 内支撑梁临边防护 / 5.7 钢支撑及围檩临边防护", category_id: CH5-6}
+      - id: EDGE-009
+        name: 脚手架与结构外表面之间未采取水平防护 / 电梯井道内未防护且井口未设防护门
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [架体与结构外表面近景, 电梯井口近景]
+        scene: [SC-SCAFFOLD, SC-EDGE]
+        source: {volume: "12", category: "6.1.5 / 6.1.7 / 6.1.9 / 6.1.13 / 6.5.6 / 7.1.2", category_id: CH6-1}
+        notes: 重大事故隐患判定标准（2024版）第九条第四款，见 major_hazard_criteria
+      - id: EDGE-010
+        name: 装饰装修阶段临边、洞口防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [临边洞口近景]
+        scene: [SC-EDGE]
+        source: {volume: "12", category: "7.1 临边、洞口防护", category_id: CH7-1}
+
+  # ===== PIT 基坑工程 =====
+  - id: PIT
+    name: 基坑工程
+    model_group: MG-PIT
+    items:
+      - id: PIT-001
+        name: 基坑支护缺失或形式不符设计
+        detect: [CLS, DIFF]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "基坑支护", category_id: JC-JKZH}
+      - id: PIT-002
+        name: 降排水失效，坑内积水
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "降排水", category_id: JC-JSPS}
+      - id: PIT-003
+        name: 基坑开挖违规（超挖、掏挖、放坡不足）
+        detect: [CLS, DIFF]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual+measurement
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "基坑开挖", category_id: JC-JKKB}
+        notes: 坡率/标高是几何量，纯画面判不了；须与开挖方案或测量数据比对
+      - id: PIT-004
+        name: 坑边 2m 内存在堆载或车辆占压
+        detect: [DET, REG]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "坑边荷载", category_id: JC-KBHL}
+        notes: 可判「有堆载/有车辆」；是否超限须比对设计限值，见 PIT-010
+      - id: PIT-005
+        name: 基坑周边临边防护/上下通道缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [基坑周边全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "安全防护", category_id: JC-AQF}
+      - id: PIT-006
+        name: 基坑变形监测异常或测点缺失
+        detect: [OCR]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-PIT
+        camera_req: [监测点近景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "基坑监测", category_id: JC-JKJC}
+        notes: 依赖 DS-PIT-MONITOR；测点读数不在监控画面上
+      - id: PIT-007
+        name: 支撑拆除违规（擅自拆除、支撑悬空）
+        detect: [CLS, DIFF]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: management
+        model_group: MG-PIT
+        camera_req: [基坑内全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "支撑拆除", category_id: JC-ZCCJ}
+        notes: 视觉只能判「支撑缺失」，「违规」须比对拆除审批与换撑记录
+      - id: PIT-008
+        name: 基坑作业环境（带电、明火、照明不足）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [基坑内全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "作业环境", category_id: JC-ZYHJ}
+      - id: PIT-009
+        name: 基坑直壁无支护开挖
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "基坑开挖", category_id: JC-JKKB}
+        notes: 从 PIT-003 拆出的纯视觉可判子项
+      - id: PIT-010
+        name: 坑边荷载超出设计限值
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual+measurement
+        model_group: MG-PIT
+        camera_req: [俯视基坑全景]
+        scene: [SC-PIT]
+        source: {volume: "01", category: "坑边荷载", category_id: JC-KBHL}
+        notes: 须比对设计文件中的堆载限值，非纯视觉可判
+
+  # ===== SCAF 脚手架 =====
+  - id: SCAF
+    name: 脚手架
+    model_group: MG-SCAF
+    items:
+      - id: SCAF-001
+        name: 脚手架构配件明显损坏、锈蚀或缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [架体近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "材料及构配件", category_id: GJ-CLGJ}
+        notes: 合格证与见证取样复检属管理类，见 SCAF-015
+      - id: SCAF-002
+        name: 立杆与基础缺陷（垫板缺失、悬空）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [架体底部近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "脚手架主体及基础", category_id: GJ-ZTJC}
+      - id: SCAF-003
+        name: 构造缺陷（剪刀撑、连墙件缺失）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [正对架体全景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "脚手架构造", category_id: GJ-JG}
+        notes: 远景下连墙件像素不足必漏，须近景机位
+      - id: SCAF-004
+        name: 悬挑式脚手架悬挑层防护措施缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [悬挑部位近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "各类型脚手架", category_id: GJ-GXLJ}
+      - id: SCAF-005
+        name: 物料平台/操作平台构造缺陷（高宽比、搁置点、支撑点）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [平台近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "各类型脚手架", category_id: GJ-GXLJ}
+      - id: SCAF-006
+        name: 脚手架使用违规（擅自拆连墙件、混搭）
+        detect: [CLS, DIFF]
+        level: L3
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [正对架体全景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "脚手架使用", category_id: GJ-SY}
+      - id: SCAF-007
+        name: 脚手架超载
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-SCAF
+        camera_req: [架体全景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "脚手架使用", category_id: GJ-SY}
+        notes: 依赖 DS-SCAFF-LOAD
+      - id: SCAF-008
+        name: 附着式升降脚手架架体构造缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [正对附着升降架全景]
+        scene: []
+        source: {volume: "07", category: "架体构造", category_id: FZS-JTGZ}
+      - id: SCAF-009
+        name: 竖向主框架构造缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [正对附着升降架全景]
+        scene: []
+        source: {volume: "07", category: "竖向主框架构造", category_id: FZS-SZHK}
+      - id: SCAF-010
+        name: 水平支承结构构造缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [正对附着升降架全景]
+        scene: []
+        source: {volume: "07", category: "水平支承结构构造", category_id: FZS-SPZC}
+      - id: SCAF-011
+        name: 附着支承装置缺失或连接不牢
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [附着部位近景]
+        scene: []
+        source: {volume: "07", category: "附着支承装置", category_id: FZS-FZCZ}
+      - id: SCAF-012
+        name: 升降机构缺陷（齿条、滚轮、制动）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [升降机构近景]
+        scene: []
+        source: {volume: "07", category: "升降机构", category_id: FZS-SJGX}
+      - id: SCAF-013
+        name: 特殊部位构造缺陷
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [正对附着升降架全景]
+        scene: []
+        source: {volume: "07", category: "特殊部位构造", category_id: FZS-TSBW}
+      - id: SCAF-014
+        name: 附着式升降脚手架使用违规（违规升降、超员）
+        detect: [CLS, SEQ]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF-CLIMB
+        camera_req: [正对附着升降架全景]
+        scene: []
+        source: {volume: "07", category: "附着式升降脚手架使用", category_id: FZS-SY}
+      - id: SCAF-015
+        name: 脚手架材料及构配件不合格（合格证/见证取样复检）
+        detect: [OCR]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: management
+        model_group: MG-SCAF
+        camera_req: [材料堆场近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "06", category: "材料及构配件", category_id: GJ-CLGJ}
+
+      - id: SCAF-016
+        name: 悬挑式卸料平台搁置点/拉结点/支撑点未设在稳定主体结构上且未可靠连接
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCAF
+        camera_req: [悬挑平台与主体结构近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "12", category: "6.6.3 / 7.5.3 悬挑式操作平台防护", category_id: CH6-6}
+        notes: 重大事故隐患判定标准（2024版）第九条第三款，见 major_hazard_criteria
+
+  # ===== LIFT 起重与升降设备 =====
+  - id: LIFT
+    name: 起重与升降设备
+    model_group: MG-LIFT
+    items:
+      - id: LIFT-001
+        name: 塔机安全保护装置失效（力矩/起重量/高度限位被短接）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-TZJ
+        camera_req: [司机室/电箱近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "安全保护装置", category_id: TZJ-AQ}
+        notes: 短接发生在司机室/电箱内部，外部机位看不到。依赖 DS-TZJ-BLACKBOX
+      - id: LIFT-002
+        name: 塔机金属结构与连接缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [正对塔身全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "金属结构与连接", category_id: TZJ-JS}
+      - id: LIFT-003
+        name: 塔机附着装置缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [附着部位近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "附着装置", category_id: TZJ-FZ}
+      - id: LIFT-004
+        name: 塔机爬升系统缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [爬升部位近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "爬升系统", category_id: TZJ-PX}
+      - id: LIFT-005
+        name: 塔机机构及零部件缺陷（钢丝绳、制动器、吊钩、防脱）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [吊臂/吊钩近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "机构及零部件", category_id: TZJ-JG}
+      - id: LIFT-006
+        name: 塔机基础及配重缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-TZJ
+        camera_req: [基础近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "基础及配重", category_id: TZJ-JC}
+        notes: 基础沉降需监测数据
+      - id: LIFT-007
+        name: 塔机电气控制及保护缺陷（接地、限位开关）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [电箱近景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "电气控制及保护", category_id: TZJ-DQ}
+      - id: LIFT-008
+        name: 塔机与建构筑物/相邻塔机安全距离不足
+        detect: [CLS, MULTI]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [多塔机全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "作业环境", category_id: TZJ-HJ}
+        notes: 04【作业环境】5 条全是安全距离类；「未做防碰撞装置」需 DS-MULTI-TOWER
+      - id: LIFT-009
+        name: 塔机违规吊运短物料（吊物上站人）
+        detect: [DET, REG]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [吊装作业区全景]
+        scene: [SC-TOWER]
+        source: {volume: "04", category: "其他项目", category_id: TZJ-QT}
+      - id: LIFT-010
+        name: 施工升降机安全装置及防冲顶措施失效
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-SCJ
+        camera_req: [升降机全景]
+        scene: []
+        source: {volume: "03", category: "安全装置及防冲顶措施", category_id: SCJ-AQ}
+      - id: LIFT-011
+        name: 施工升降机金属结构与连接缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [升降机全景]
+        scene: []
+        source: {volume: "03", category: "金属结构与连接", category_id: SCJ-JS}
+      - id: LIFT-012
+        name: 施工升降机螺栓销轴连接缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [连接部位近景]
+        scene: []
+        source: {volume: "03", category: "螺栓、销轴连接", category_id: SCJ-LS}
+      - id: LIFT-013
+        name: 施工升降机附墙装置缺陷
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [附墙部位近景]
+        scene: []
+        source: {volume: "03", category: "附墙", category_id: SCJ-FQ}
+      - id: LIFT-014
+        name: 施工升降机防护设施缺陷（围栏、卸料口防护）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [卸料层近景]
+        scene: []
+        source: {volume: "03", category: "防护设施", category_id: SCJ-FH}
+      - id: LIFT-015
+        name: 施工升降机层门缺失或未关闭
+        detect: [CLS, SEQ]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [卸料层近景]
+        scene: []
+        source: {volume: "03", category: "层门", category_id: SCJ-MD}
+        notes: 需知道设备停靠哪一层并逐层跟踪，单目难
+      - id: LIFT-016
+        name: 施工升降机电气系统缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [电箱近景]
+        scene: []
+        source: {volume: "03", category: "电气系统", category_id: SCJ-DQ}
+      - id: LIFT-017
+        name: 施工升降机传动系统缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [传动部位近景]
+        scene: []
+        source: {volume: "03", category: "传动系统", category_id: SCJ-CD}
+      - id: LIFT-018
+        name: 施工升降机基础积水 / 基础设在地下室顶板未验算
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [基础近景]
+        scene: []
+        source: {volume: "03", category: "其他项目", category_id: SCJ-QT}
+      - id: LIFT-019
+        name: 施工升降机笼顶防护围栏缺失 / 吊笼内应急救援梯缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [吊笼顶部近景]
+        scene: []
+        source: {volume: "03", category: "其他项目", category_id: SCJ-QT}
+      - id: LIFT-020
+        name: 施工升降机吊笼与建筑物安全距离不足 / 无限载限员标记 / 铭牌缺失
+        detect: [CLS, OCR]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-SCJ
+        camera_req: [吊笼与建筑近景]
+        scene: []
+        source: {volume: "03", category: "其他项目", category_id: SCJ-QT}
+      - id: LIFT-021
+        name: 高处作业吊篮构配件缺陷
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-DL
+        camera_req: [吊篮全景]
+        scene: []
+        source: {volume: "08", category: "构配件", category_id: DL-GJ}
+      - id: LIFT-022
+        name: 吊篮悬挂机构缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DL
+        camera_req: [悬挂机构近景]
+        scene: []
+        source: {volume: "08", category: "悬挂机构", category_id: DL-XGJ}
+      - id: LIFT-023
+        name: 吊篮悬吊平台缺陷（护栏、底板）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DL
+        camera_req: [吊篮平台近景]
+        scene: []
+        source: {volume: "08", category: "悬吊平台", category_id: DL-XDPT}
+      - id: LIFT-024
+        name: 吊篮安全装置缺陷（安全锁、限位）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-DL
+        camera_req: [安全锁近景]
+        scene: []
+        source: {volume: "08", category: "安全装置", category_id: DL-AQZZ}
+        notes: 超载部分依赖 DS-DL-WEIGHT
+      - id: LIFT-025
+        name: 吊篮起升机构缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DL
+        camera_req: [起升机构近景]
+        scene: []
+        source: {volume: "08", category: "起升机构", category_id: DL-QSJG}
+      - id: LIFT-026
+        name: 吊篮电气控制系统缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DL
+        camera_req: [电控近景]
+        scene: []
+        source: {volume: "08", category: "电气控制系统", category_id: DL-DQKZ}
+      - id: LIFT-027
+        name: 吊篮升降作业违规（超载、违规挂靠）
+        detect: [SEQ]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-DL
+        camera_req: [吊篮全景]
+        scene: []
+        source: {volume: "08", category: "升降作业", category_id: DL-SJZY}
+        notes: 超载依赖 DS-DL-WEIGHT；违规挂靠可目视判
+
+      - id: LIFT-028
+        name: 门式起重机防高坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [门机全景]
+        scene: []
+        source: {volume: "12", category: "10.3 门式起重机", category_id: CH10-3}
+      - id: LIFT-029
+        name: 物料提升机防高坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [提升机全景]
+        scene: []
+        source: {volume: "12", category: "10.4 物料提升机", category_id: CH10-4}
+      - id: LIFT-030
+        name: 桥式起重机防高坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TZJ
+        camera_req: [桥机全景]
+        scene: []
+        source: {volume: "12", category: "10.5 桥式起重机", category_id: CH10-5}
+      - id: LIFT-031
+        name: 吊篮超载使用 / 安全锁失效 / 安全绳未独立悬挂
+        detect: [CLS, OCR]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-DL
+        camera_req: [吊篮全景, 安全锁与安全绳近景]
+        scene: []
+        source: {volume: "12", category: "7.4.1 / 7.4.2 / 7.7.2 吊篮作业防护", category_id: CH7-4}
+        notes: 重大事故隐患判定标准（2024版）第九条第五款；超载依赖 DS-DL-WEIGHT
+
+  # ===== FORM 模板与支撑 =====
+  - id: FORM
+    name: 模板与支撑
+    model_group: MG-FORM
+    items:
+      - id: FORM-001
+        name: 模板支架构配件明显损坏、锈蚀或缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-FORM
+        camera_req: [架体近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "材料及构配件", category_id: MB-CL}
+        notes: 合格证与见证取样复检属管理类，见 FORM-015
+      - id: FORM-002
+        name: 模板支架立杆与基础缺陷
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-FORM
+        camera_req: [架体底部近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "模板支架立杆与基础", category_id: MB-LZ}
+      - id: FORM-003
+        name: 支架构造缺陷（可调托撑缺失、悬臂超长、主次龙骨支承不当）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-FORM
+        camera_req: [模板支架近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "支架构造", category_id: MB-ZG}
+      - id: FORM-004
+        name: 模板系统缺陷（梁模板主龙骨悬臂长度大、次龙骨木枋平放）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-FORM
+        camera_req: [模板下近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "模板系统", category_id: MB-XT}
+      - id: FORM-005
+        name: 不同支架体系混搭使用
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-FORM
+        camera_req: [模板支架全景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "混搭和支架超堆载", category_id: MB-HD}
+      - id: FORM-006
+        name: 铝合金模板早拆支撑体系违规
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: management
+        model_group: MG-FORM
+        camera_req: [铝合金模板区近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "4.6 铝合金模板早拆支撑体系", category_id: MB-LY}
+        notes: 早拆依据是混凝土龄期与专项方案，属管理类；正文标题为「铝合金模板早拆支撑体系」
+      - id: FORM-015
+        name: 模板支架材料及构配件不合格（合格证/见证取样复检）
+        detect: [OCR]
+        level: L2
+        enabled_by_default: false
+        verify: [none]
+        data_dep: management
+        model_group: MG-FORM
+        camera_req: [材料堆场近景]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "材料及构配件", category_id: MB-CL}
+      - id: FORM-016
+        name: 支架超堆载（浇筑超载、堆料超限）
+        detect: [CLS, REG]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-FORM
+        camera_req: [模板区俯视]
+        scene: [SC-SCAFFOLD]
+        source: {volume: "05", category: "混搭和支架超堆载", category_id: MB-HD}
+        notes: 依赖 DS-SCAFF-LOAD（浇筑方量/荷载传感）
+
+  # ===== STEL 钢结构与焊接 =====
+  - id: STEL
+    name: 钢结构与焊接
+    model_group: MG-STEL
+    items:
+      - id: STEL-001
+        name: 钢构件储存运输缺陷（堆放超高、支垫不当）
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [材料堆场全景]
+        scene: []
+        source: {volume: "09", category: "构件储存运输", category_id: GZ-CH}
+      - id: STEL-002
+        name: 钢构件吊装缺陷（吊点、索具、指挥）
+        detect: [REG, CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [吊装作业区全景]
+        scene: []
+        source: {volume: "09", category: "钢构件吊装", category_id: GZ-DZ}
+      - id: STEL-003
+        name: 钢结构安装及临时连接缺陷（高强螺栓、临时固定）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [安装作业面近景]
+        scene: []
+        source: {volume: "09", category: "钢结构安装及临时连接", category_id: GZ-AZ}
+      - id: STEL-004
+        name: 焊接切割作业缺陷（无接火盆、飞溅、无动火证）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [焊接作业面近景]
+        scene: [SC-WORKFACE]
+        source: {volume: "09", category: "焊接切割作业", category_id: GZ-HJ}
+      - id: STEL-005
+        name: 防腐防火涂装缺陷（漏涂）
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [涂装作业面近景]
+        scene: []
+        source: {volume: "09", category: "防腐防火涂装", category_id: GZ-TZ}
+        notes: 厚度不足需测厚仪
+      - id: STEL-006
+        name: 桁架楼承板施工缺陷（板缝、支撑、随意开孔）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-STEL
+        camera_req: [楼承板作业面近景]
+        scene: []
+        source: {volume: "09", category: "桁架楼承板施工", category_id: GZ-HL}
+      - id: STEL-007
+        name: 高处作业防护缺失（登高作业、洞口临边）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [高处作业面近景]
+        scene: [SC-EDGE]
+        source: {volume: "09", category: "高处作业防护", category_id: GZ-GC}
+      - id: STEL-008
+        name: 人员个体防护缺失（安全带、面部防护）
+        detect: [DET]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PPE
+        camera_req: [作业人员近景]
+        scene: []
+        source: {volume: "09", category: "人员个体防护", category_id: GZ-GR}
+        notes: 与 PPE-004/PPE-005 同源，保留本项以便按钢结构场景独立启用
+
+  # ===== PRE 装配式预制构件 =====
+  - id: PRE
+    name: 装配式预制构件
+    model_group: MG-PRE
+    items:
+      - id: PRE-001
+        name: 预制构件运输缺陷（超宽、超高、无标识牌）
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [运输通道近景]
+        scene: []
+        source: {volume: "10", category: "构件运输", category_id: ZX-ZJYS}
+      - id: PRE-002
+        name: 预制构件存放缺陷（堆放超高、支垫不当）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [堆场全景]
+        scene: []
+        source: {volume: "10", category: "构件存放", category_id: ZX-ZJCC}
+      - id: PRE-003
+        name: 预制构件吊装缺陷
+        detect: [REG]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [吊装作业区全景]
+        scene: []
+        source: {volume: "10", category: "构件吊装", category_id: ZX-ZJZZ}
+      - id: PRE-004
+        name: 预制构件安装缺陷（连接、灌浆、就位偏差）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [安装作业面近景]
+        scene: []
+        source: {volume: "10", category: "构件安装", category_id: ZX-ZJAZ}
+      - id: PRE-005
+        name: 模板与临时支撑缺陷（独立支撑缺失、叠层支撑）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [支撑区全景]
+        scene: []
+        source: {volume: "10", category: "模板与临时支撑", category_id: ZX-MBLSZC}
+      - id: PRE-006
+        name: 装配式高处作业防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [高处作业面近景]
+        scene: [SC-EDGE]
+        source: {volume: "10", category: "高处作业", category_id: ZX-GZGY}
+      - id: PRE-007
+        name: 外防护缺失（临边、洞口）
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-EDGE
+        camera_req: [临边洞口近景]
+        scene: [SC-EDGE]
+        source: {volume: "10", category: "外防护", category_id: ZX-WFH}
+
+      - id: PRE-008
+        name: 预制构件安装未采取防失稳措施（单榀钢桁架/屋架）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-PRE
+        camera_req: [构件安装作业面全景]
+        scene: []
+        source: {volume: "12", category: "6.7.2 垂直攀登作业-预制构件安装", category_id: CH6-7}
+        notes: 重大事故隐患判定标准（2024版）第九条第二款，见 major_hazard_criteria
+
+  # ===== TUN 隧道工程 =====
+  - id: TUN
+    name: 隧道工程
+    model_group: MG-TUN
+    items:
+      - id: TUN-001
+        name: 盾构法作业隐患
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TUN
+        camera_req: [盾构作业面全景]
+        scene: []
+        source: {volume: "02", category: "盾构法作业", category_id: TUN-SD}
+      - id: TUN-002
+        name: 矿山法作业隐患
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TUN
+        camera_req: [掘进作业面全景]
+        scene: []
+        source: {volume: "02", category: "矿山法作业", category_id: TUN-KS}
+
+      - id: TUN-003
+        name: 盾构/TBM 安全通道与筒体作业防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TUN
+        camera_req: [盾构作业面全景]
+        scene: []
+        source: {volume: "12", category: "9.1 / 9.2 盾构TBM 安全通道与筒体作业", category_id: CH9-1}
+      - id: TUN-004
+        name: 管片拼装平台/暗挖二衬台车/开挖台架作业防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TUN
+        camera_req: [隧道内作业面全景]
+        scene: []
+        source: {volume: "12", category: "9.4 / 9.6 / 9.7", category_id: CH9-4}
+      - id: TUN-005
+        name: 盾构开仓与隧道内修缺作业防坠措施缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-TUN
+        camera_req: [开仓作业面近景]
+        scene: []
+        source: {volume: "12", category: "9.3 / 9.5", category_id: CH9-3}
+
+  # ===== ELEC 临时用电 =====
+  - id: ELEC
+    name: 临时用电
+    model_group: MG-ELEC
+    items:
+      - id: ELEC-001
+        name: 一机一闸一漏一箱不合规
+        detect: [OCR, CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-ELEC
+        camera_req: [配电箱近景]
+        scene: [SC-POWER]
+        source: {volume: "13", category: null}
+        notes: 必须知道配电拓扑与箱内接线，画面最多看到「有个箱子」。建议改为配电箱外观检查 + 拓扑登记表
+      - id: ELEC-002
+        name: 配电箱无防护、未上锁、箱前堆物
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-ELEC
+        camera_req: [配电箱近景]
+        scene: [SC-POWER]
+        source: {volume: "13", category: null}
+      - id: ELEC-003
+        name: 电线拖地、破损、随地敷设
+        detect: [CLS]
+        level: L2
+        enabled_by_default: true
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-ELEC
+        camera_req: [配电区地面近景]
+        scene: [SC-POWER]
+        source: {volume: "13", category: null}
+      - id: ELEC-004
+        name: 保护接地/接零缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: external-system
+        model_group: MG-ELEC
+        camera_req: [配电箱近景]
+        scene: [SC-POWER]
+        source: {volume: "13", category: null}
+        notes: 目视只能看「有没有接」，是否有效须仪表测量
+      - id: ELEC-005
+        name: 施工照明照度不足
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: external-system
+        model_group: MG-ELEC
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: "01", category: "作业环境", category_id: JC-ZYHJ}
+        notes: 依赖 DS-LUX；图集条目为 01 的 4.8.3 作业区光线不足
+
+  # ===== GEN 现场秩序与通用 =====
+  - id: GEN
+    name: 现场秩序与通用
+    model_group: MG-GEN
+    items:
+      - id: GEN-001
+        name: 围栏缺失
+        detect: [CLS, DIFF]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled, baseline]
+        data_dep: visual
+        model_group: MG-GEN
+        camera_req: [场地周界全景]
+        scene: [SC-PASSAGE]
+        source: {volume: null, category: null}
+        notes: 负向属性，须先检测到围栏才能判定缺失；OSHA 的「围栏」是临时围挡，与 PIT/EDGE 的防护栏不是同一物，不可混训
+      - id: GEN-002
+        name: 非作业人员进入施工区域
+        detect: [DET, REG]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-GEN
+        camera_req: [区域全景]
+        scene: [SC-PASSAGE]
+        source: {volume: null, category: null}
+      - id: GEN-003
+        name: 人员倒地/长时间静止
+        detect: [DET, SEQ]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-GEN
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: null, category: null}
+      - id: GEN-004
+        name: 黑暗环境违规作业
+        detect: [SEQ]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-GEN
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: null, category: null}
+        notes: 与 ELEC-005 区分：本项是「不该在黑暗处作业」，ELEC-005 是「该照明处照度不够」
+      - id: GEN-005
+        name: 扬尘/雾霾影响作业
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: external-system
+        model_group: MG-GEN
+        camera_req: [作业面全景]
+        scene: [SC-WORKFACE]
+        source: {volume: null, category: null}
+        notes: 图集无对应条目；依赖 DS-PM
+
+  # ===== DECO 装饰装修阶段 =====
+  - id: DECO
+    name: 装饰装修阶段
+    model_group: MG-DECO
+    source_note: 来源为图集 12 第 7 章（装饰装修阶段）各节。7.1/7.4/7.5 已并入 EDGE/LIFT/SCAF 组。
+    items:
+      - id: DECO-001
+        name: 屋面、屋面构架作业防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DECO
+        camera_req: [屋面作业面全景]
+        scene: []
+        source: {volume: "12", category: "7.2 屋面、屋面构架作业防护", category_id: CH7-2}
+      - id: DECO-002
+        name: 攀登与悬空作业防护缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DECO
+        camera_req: [攀登作业面近景]
+        scene: []
+        source: {volume: "12", category: "7.3 攀登与悬空作业", category_id: CH7-3}
+      - id: DECO-003
+        name: 高空作业车作业防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DECO
+        camera_req: [高空作业车全景]
+        scene: []
+        source: {volume: "12", category: "7.6 高空作业车", category_id: CH7-6}
+      - id: DECO-004
+        name: 幕墙工程防坠防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DECO
+        camera_req: [幕墙作业面全景]
+        scene: []
+        source: {volume: "12", category: "7.7 幕墙工程", category_id: CH7-7}
+      - id: DECO-005
+        name: 井道风管安装工程防护缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-DECO
+        camera_req: [井道内近景]
+        scene: []
+        source: {volume: "12", category: "7.8 井道风管安装工程", category_id: CH7-8}
+
+  # ===== MUNI 市政工程 =====
+  - id: MUNI
+    name: 市政工程
+    model_group: MG-MUNI
+    source_note: 来源为图集 12 第 8 章（市政工程）各节。8.7 各类检查井口临边防护已并入 EDGE 组。
+    items:
+      - id: MUNI-001
+        name: 挡土墙、高边坡施工防坠措施缺失
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [边坡作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.1 挡土墙、高边坡施工防高坠措施", category_id: CH8-1}
+      - id: MUNI-002
+        name: 管道施工防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [管道沟槽作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.2 管道施工防高坠措施", category_id: CH8-2}
+      - id: MUNI-003
+        name: 沉井作业防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [沉井作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.3 沉井作业防高坠措施", category_id: CH8-3}
+      - id: MUNI-004
+        name: 水上作业钢平台（栈桥）防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [水上平台全景]
+        scene: []
+        source: {volume: "12", category: "8.4 水上作业钢平台（栈桥）防高坠措施", category_id: CH8-4}
+      - id: MUNI-005
+        name: 城市桥梁工程防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [桥梁作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.5 城市桥梁工程防高坠措施", category_id: CH8-5}
+      - id: MUNI-006
+        name: 城市给排水处理站防坠措施缺失
+        detect: [CLS]
+        level: L1
+        enabled_by_default: false
+        verify: [none]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [站内作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.6 城市给排水处理站防高坠措施", category_id: CH8-6}
+      - id: MUNI-007
+        name: 钢板桩（围堰）作业防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [围堰作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.8 钢板桩（围堰）作业防高坠措施", category_id: CH8-8}
+      - id: MUNI-008
+        name: 顶管工作井及接收井作业防坠措施缺失
+        detect: [CLS]
+        level: L2
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MUNI
+        camera_req: [工作井作业面全景]
+        scene: []
+        source: {volume: "12", category: "8.9 顶管工作井及接收井作业防高坠措施", category_id: CH8-9}
+
+  # ===== MAJOR 重大事故隐患判定 =====
+  - id: MAJOR
+    name: 重大事故隐患判定
+    model_group: MG-MAJOR
+    items:
+      - id: MAJOR-000
+        name: 重大事故隐患判定标准条目（占位）
+        detect: [CLS]
+        level: L3
+        enabled_by_default: false
+        verify: [labeled]
+        data_dep: visual
+        model_group: MG-MAJOR
+        camera_req: [任意]
+        scene: []
+        source: {volume: "11", category: null}
+        notes: >
+          图集 11 为扫描件（43 页全图），条目需 OCR 后展开。
+          另：12 分册正文中有 16 处明确标注《重大事故隐患判定标准（2024版）》第九条某款，
+          这部分 L3 判据可直接从 12 的知识条目中取得，无需等待 11 的 OCR。

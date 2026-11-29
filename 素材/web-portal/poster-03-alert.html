@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-03 一条告警怎么来的 · vibecam 内部理解系列</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/poster.css">
+</head>
+<body class="poster-page">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters" aria-current="page">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">P-03 / 05</span>
+    </nav>
+  </div>
+</header>
+
+<main class="poster-stage">
+  <nav class="poster-nav" aria-label="海报导航">
+    <a href="poster-02-three-layers.html">← 上一张：为什么必须三层</a>
+    <a href="poster-04-assets.html">下一张：137 项家底 →</a>
+    <span class="pn-pos">03 / 05</span>
+  </nav>
+
+  <article class="sheet sheet--ink" aria-label="海报三：一条告警怎么来的">
+    <div class="sheet-spine">VIBECAM · 内部理解系列 · P-03</div>
+    <div class="sheet-body">
+
+      <div class="sheet-head">
+        <span class="sheet-id">P-03</span>
+        <span>一条告警怎么来的</span>
+        <span class="head-spacer"></span>
+        <span>2026-11-19 · v1</span>
+      </div>
+
+      <h1 class="sheet-claim">报警之前<br>先过一遍审</h1>
+
+      <p class="sheet-sub">检出不等于告警。L2 每 5 秒看一帧，命中率约 1%；命中之后，才是真正决定要不要打扰人的那一步。</p>
+
+      <div class="sheet-content sheet-content--spread">
+
+        <div class="chain">
+          <div class="chain-step">
+            <span class="st-idx">01</span>
+            <span class="st-name">取帧</span>
+            <span class="st-spec">每路每 5 秒 1 帧，16 路合计约 3.2 fps；可按场景预设调频</span>
+          </div>
+          <div class="chain-step">
+            <span class="st-idx">02</span>
+            <span class="st-name">命中</span>
+            <span class="st-spec">YOLO 多标签前向 8–15 ms，出 bbox + 类别 + 分数；命中只入队，不推送</span>
+          </div>
+          <div class="chain-step chain-step--gate">
+            <span class="st-idx">03</span>
+            <span class="st-name">研判</span>
+            <span class="st-spec">四种校验策略 + 与图集「正确示例」做视觉对照，判断这次命中是不是真事</span>
+          </div>
+          <div class="chain-step">
+            <span class="st-idx">04</span>
+            <span class="st-name">结论</span>
+            <span class="st-spec">确认 / 降级 / 驳回。驳回的理由必须写下来，进误报知识库</span>
+          </div>
+          <div class="chain-step">
+            <span class="st-idx">05</span>
+            <span class="st-name">告警</span>
+            <span class="st-spec">只有确认项才推送：违反哪条、风险、整改、现场帧、处置状态</span>
+          </div>
+          <div class="chain-step">
+            <span class="st-idx">06</span>
+            <span class="st-name">回流</span>
+            <span class="st-spec">确认与驳回都变成训练样本，回到 L1 数据集成下一轮权重</span>
+          </div>
+        </div>
+
+        <div class="verdicts">
+          <dl class="verdict verdict--hot">
+            <dt>确认</dt>
+            <dd>生成工单、弹窗、声光，值班人员必须处置并留痕。</dd>
+          </dl>
+          <dl class="verdict">
+            <dt>降级</dt>
+            <dd>只入看板滚动，不打断人；同时下调该项在该机位的阈值。</dd>
+          </dl>
+          <dl class="verdict">
+            <dt>驳回</dt>
+            <dd>假阳性样本——最值钱的一类数据，直接压下一轮误报。</dd>
+          </dl>
+        </div>
+
+        <div class="strategy-block">
+          <h2 class="block-label">研判用四种校验策略，不是凭模型自信度</h2>
+          <dl class="strategies">
+            <div class="strategy"><dt>不校验</dt><dd>判定即告警。只给高频低危项，代价是误报直接打到人。</dd></div>
+            <div class="strategy"><dt>和稳定情况对比</dt><dd>跟本机位历史基线比。新工地首周没基线，必须自动降级。</dd></div>
+            <div class="strategy"><dt>和标注情况对比</dt><dd>跟人工真值比，产出准确率与漏报率。前提是每条告警都转标注。</dd></div>
+            <div class="strategy"><dt>和同期对比</dt><dd>跟同时段其他机位、历史同期比。至少两台同类机位才有意义。</dd></div>
+          </dl>
+        </div>
+
+        <div class="case">
+          <div class="case-head">
+            <span>一次驳回长什么样</span>
+            <span>CAM 03 塔吊 · 14:22:07 · score 0.62</span>
+          </div>
+          <ol class="case-steps">
+            <li><b>命中</b>疑似吊物下方站人</li>
+            <li><b>研判</b>取前后帧、比对基线，3.4 s</li>
+            <li><b>驳回</b>两人在回转半径外约 1.8 m，透视误判</li>
+            <li><b>入库</b>理由与帧进误报库，当负样本回训</li>
+          </ol>
+        </div>
+
+        <p class="bottom-line"><b>一条硬规矩：</b>每条告警必须落一条对应的标注任务。否则漏报率的分母不全，指标永远算不出来，验收也就无从谈起。</p>
+
+      </div>
+
+      <div class="sheet-foot">
+        <span>出处 docs/SPEC.md §3.4、§6.1　·　docs/plan/1119_1330_三层架构.md §5</span>
+        <span class="foot-spacer"></span>
+        <span class="foot-id">P-03 / 05</span>
+      </div>
+
+    </div>
+  </article>
+
+  <p class="poster-caption"><b>跟客户只需要讲一句：</b>“看到可疑的不等于报警，我们中间有一道研判，驳回的还会被反过来用来压误报。”</p>
+</main>
+
+<script>
+  // 裸图模式：只在导出 PNG 时用，?bare=1 去掉站点头栏与页脚说明
+  if (location.search.includes("bare")) document.documentElement.classList.add("bare");
+</script>
+
+</body>
+</html>

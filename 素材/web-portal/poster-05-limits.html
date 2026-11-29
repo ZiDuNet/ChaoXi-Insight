@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>P-05 先说不能的 · vibecam 内部理解系列</title>
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/poster.css">
+</head>
+<body class="poster-page">
+
+<header class="topbar">
+  <div class="topbar-in">
+    <a class="brand" href="index.html">
+      <span class="brand-latin">vibecam</span>
+      <span class="brand-cn">内部理解门户</span>
+    </a>
+    <nav class="topnav" aria-label="站内导航">
+      <a href="index.html">门户</a>
+      <a href="index.html#posters" aria-current="page">五张海报</a>
+      <a href="glossary.html">术语对照</a>
+      <span class="nav-group">P-05 / 05</span>
+    </nav>
+  </div>
+</header>
+
+<main class="poster-stage">
+  <nav class="poster-nav" aria-label="海报导航">
+    <a href="poster-04-assets.html">← 上一张：137 项家底</a>
+    <a href="index.html">回到门户 →</a>
+    <span class="pn-pos">05 / 05</span>
+  </nav>
+
+  <article class="sheet sheet--concrete" aria-label="海报五：先说不能的">
+    <div class="sheet-spine">VIBECAM · 内部理解系列 · P-05</div>
+    <div class="sheet-body">
+
+      <div class="sheet-head">
+        <span class="sheet-id">P-05</span>
+        <span>边界与前提</span>
+        <span class="head-spacer"></span>
+        <span>2026-11-19 · v1</span>
+      </div>
+
+      <h1 class="sheet-claim">先说<br>不能的</h1>
+
+      <p class="sheet-sub">这三栏不背下来，第一次给客户演示就会被问住。左栏是今天能交付的，中栏是今天交不了的，右栏是不定就没法报价的。</p>
+
+      <div class="sheet-content">
+
+        <div class="bounds">
+          <section class="bound-col">
+            <h3>现在能做 <span>已具备</span></h3>
+            <ul>
+              <li>离线 7×24 跑，16 路 1080p 不降频</li>
+              <li>114 项纯视觉检测，24 项开箱即开</li>
+              <li>告警带条款、风险、整改，指着图集说话</li>
+              <li>机位体检：装完就报每路能开几项</li>
+              <li>样本回流 + 灰度换权重，越用越准</li>
+            </ul>
+          </section>
+
+          <section class="bound-col bound-col--no">
+            <h3>现在做不到 <span>别承诺</span></h3>
+            <ul>
+              <li>物理量判不了：超载、变形、照度、扬尘——23 项要接外部系统</li>
+              <li>远景小目标判不了：45 项 B 档，机位不对就是不可判</li>
+              <li>11、13 册是扫描件，重大隐患判定目前只有 4 款索引</li>
+              <li>气象联动 4 项：离线拿不到实时预警</li>
+              <li>端侧训练不许直接上线，只能影子跑</li>
+            </ul>
+          </section>
+
+          <section class="bound-col">
+            <h3>得先定 <span>卡报价</span></h3>
+            <ul>
+              <li>气象数据源：插件、缓存，还是明确不支持</li>
+              <li>每项的「最低召回 + 最高日误报」——验收判据</li>
+              <li>PPE 首批数据许可：CC BY-NC 的数据不能进交付包</li>
+              <li>图集随产品分发的授权是否确认</li>
+              <li>硬件档位怎么分（8 路 / 16 路）</li>
+            </ul>
+          </section>
+        </div>
+
+        <div class="claims-block">
+          <h2 class="block-label">这四句话，内部先统一口径</h2>
+          <div class="claims">
+            <div class="c-say">插上就能全看</div>
+            <div class="c-real">开箱 24 项；其余按<b>机位体检结果</b>和外部数据源逐步放开。</div>
+            <div class="c-say">AI 看一眼就知道</div>
+            <div class="c-real">看到只是候选，<b>研判过才算</b>。这一步就是产品与“摄像头报警”的分水岭。</div>
+            <div class="c-say">模型越多越准</div>
+            <div class="c-real">20 个多标签模型覆盖 137 项，<b>不是一景一模型</b>。模型组数量才是算力预算。</div>
+            <div class="c-say">它会自己越用越准</div>
+            <div class="c-real">端侧只做<b>影子微调</b>，灰度 + 人工确认才换权重，可一键回退。</div>
+          </div>
+        </div>
+
+        <div class="checkup">
+          <div class="checkup-visual" aria-hidden="true">
+            <span class="roi roi--ok"></span>
+            <span class="roi roi--no"></span>
+            <span class="ck-cap">CAM 05 · 作业面全景</span>
+          </div>
+          <div class="checkup-body">
+            <h3>机位体检报告（示例）</h3>
+            <p>装完摄像头先出这张表：这一路能开哪些项、哪些要挪机位、哪些得等数据。</p>
+            <dl>
+              <div><dt>可启用</dt><dd>12 项 · A 档</dd></div>
+              <div><dt>需调整机位</dt><dd>5 项 · B 档</dd></div>
+              <div><dt>不可判</dt><dd>2 项 · C 档或需数据</dd></div>
+            </dl>
+          </div>
+        </div>
+
+        <div class="hazard-stripe hazard-stripe--anchor" aria-hidden="true"></div>
+
+        <p class="bottom-line"><b>两条底线：</b>核心检测不依赖联网；告警依据必须分得清 “atlas 图集” 与 “site 现场补充”——混用是合规风险，不是文案问题。</p>
+
+      </div>
+
+      <div class="sheet-foot">
+        <span>出处 docs/SPEC.md §1、§8、§9　·　docs/plan/1119_1221_监控业务初始清单.md §8–§10</span>
+        <span class="foot-spacer"></span>
+        <span class="foot-id">P-05 / 05</span>
+      </div>
+
+    </div>
+  </article>
+
+  <p class="poster-caption"><b>内部用法：</b>销售把它当“先说清楚”的一页；研发把它当 backlog 的边界——中栏每划掉一条，就少一个“说得到做得到”的风险。</p>
+</main>
+
+<script>
+  // 裸图模式：只在导出 PNG 时用，?bare=1 去掉站点头栏与页脚说明
+  if (location.search.includes("bare")) document.documentElement.classList.add("bare");
+</script>
+
+</body>
+</html>
