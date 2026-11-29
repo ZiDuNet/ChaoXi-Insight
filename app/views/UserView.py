@@ -586,4 +586,4 @@ def logout(request):
     if request.session.has_key(g_session_key_captcha):
         del request.session[g_session_key_captcha]
 
-    return redirect("/")
+    return redirect("/login")

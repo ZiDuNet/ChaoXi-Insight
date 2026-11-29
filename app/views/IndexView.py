@@ -1,6 +1,6 @@
 from app.views.ViewsBase import *
 from app.models import *
-from django.shortcuts import render
+from django.shortcuts import redirect, render
 from app.utils.OSSystem import OSSystem
 from framework.settings import (
     PROJECT_UA,
@@ -30,9 +30,14 @@ def _gpu_util(field):
 
 
 def index(request):
-    context = {}
+    """The vendored console is the only dashboard.
 
-    return render(request, 'app/index.html', context)
+    ``/`` used to render the legacy dashboard with a second navigation tree.
+    Keeping both entry points made the product look like two systems, so the
+    root now hands users to the console and the legacy page stays available
+    only through its direct compatibility URL.
+    """
+    return redirect("/console#/home")
 
 
 def api_openIndex(request):

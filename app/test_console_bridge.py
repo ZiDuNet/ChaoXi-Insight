@@ -7,10 +7,11 @@ from unittest.mock import patch
 
 from django.contrib.auth.models import User
 from django.contrib.sessions.backends.db import SessionStore
-from django.test import RequestFactory, TestCase
+from django.test import Client, RequestFactory, TestCase
 
 from app.models import StreamModel
 from app.test_compat_core import create_stream
+from app.utils.GlobalUtils import g_session_key_user
 from app.workflows import metrics_api
 from app.workflows.compat import api as compat_api
 from app.workflows.compat.login import login
@@ -46,6 +47,18 @@ class ConsoleLoginTests(TestCase):
 
         _, denied = self.post({"account": "operator", "password": "wrong"})
         self.assertEqual(denied["resCode"], 0)
+
+    def test_root_and_logout_use_the_single_console_entry(self):
+        client = Client()
+        session = client.session
+        session[g_session_key_user] = {"id": 1, "is_superuser": False, "is_staff": True}
+        session.save()
+
+        root = client.get("/")
+        self.assertRedirects(root, "/console#/home", fetch_redirect_response=False)
+
+        logout = client.get("/logout")
+        self.assertRedirects(logout, "/login", fetch_redirect_response=False)
 
     def test_login_routes_are_reachable_without_a_session(self):
         for url in ("/gtw/cwai/login/dologin", "/gtw/adm/login/doLogin"):
